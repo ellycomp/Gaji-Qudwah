@@ -787,47 +787,28 @@ function buildValidatedEmployeeFields(ownerId: string, payload: EmployeeInputPay
   };
 }
 
-export function subscribeToEmployees(
-  onData: (employees: EmployeeRecipient[]) => void,
-  onError?: (err: Error) => void
-): () => void {
+export function subscribeToEmployees(onData: (employees: EmployeeRecipient[]) => void, onError?: (err: Error) => void): () => void {
   let active = true;
-
-  const loadEmployees = async () => {
+  const load = async () => {
     try {
       const user = auth.currentUser;
-      if (!user) throw new Error("Sesi login tidak ditemukan. Silakan masuk kembali.");
-
-      const token = await user.getIdToken();
-      const result = await callAppsScript("daftarPegawai", token);
+      if (!user) throw new Error('Sesi login tidak ditemukan.');
+      const result = await callAppsScript('listEmployees', await user.getIdToken());
       const items = (Array.isArray(result.data) ? result.data : []).map((row: Record<string, unknown>) => ({
-        id: String(row.id ?? ""),
-        ownerId: String(row.ownerId ?? ""),
-        fullName: String(row.fullName ?? ""),
-        email: String(row.email ?? ""),
-        role: row.role === "Karyawan" ? "Karyawan" : "Guru",
-        employmentStatus: row.employmentStatus === "Kontrak" ? "Kontrak" : row.employmentStatus === "Honorer" ? "Honorer" : "Tetap",
-        position: String(row.position ?? ""),
-        defaultBaseSalary: Number(row.defaultBaseSalary ?? 0),
-        defaultAllowance: Number(row.defaultAllowance ?? 0),
-        createdAt: row.createdAt,
-        updatedAt: row.updatedAt,
+        id: String(row.id ?? ''), ownerId: String(row.ownerId ?? ''),
+        fullName: String(row.fullName ?? ''), email: String(row.email ?? ''),
+        role: row.role === 'Karyawan' ? 'Karyawan' : 'Guru',
+        employmentStatus: row.employmentStatus === 'Kontrak' ? 'Kontrak' : row.employmentStatus === 'Honorer' ? 'Honorer' : 'Tetap',
+        position: String(row.position ?? ''), defaultBaseSalary: Number(row.defaultBaseSalary ?? 0),
+        defaultAllowance: Number(row.defaultAllowance ?? 0), createdAt: row.createdAt, updatedAt: row.updatedAt,
       })) as EmployeeRecipient[];
-
-      items.sort((a, b) => {
-        if (a.role !== b.role) return a.role === "Guru" ? -1 : 1;
-        return a.fullName.localeCompare(b.fullName, "id");
-      });
+      items.sort((a,b) => a.role !== b.role ? (a.role === 'Guru' ? -1 : 1) : a.fullName.localeCompare(b.fullName,'id'));
       if (active) onData(items);
-    } catch (error) {
-      if (active && onError) onError(error instanceof Error ? error : new Error(String(error)));
-    }
+    } catch(e) { if(active) onError?.(e instanceof Error ? e : new Error(String(e))); }
   };
-
-  void loadEmployees();
-  return () => {
-    active = false;
-  };
+  void load();
+  const timer = window.setInterval(load, 15000);
+  return () => { active = false; window.clearInterval(timer); };
 }
 
 async function syncRecordsEmailForEmployee(
@@ -1057,38 +1038,25 @@ export interface AdminInputPayload {
   useAsQrSignature?: boolean;
 }
 
-export function subscribeToAdmins(
-  onData: (admins: AdminUser[]) => void,
-  onError?: (err: Error) => void
-): () => void {
-  const path = ADMINS_COLLECTION;
-  const q = collection(db, ADMINS_COLLECTION);
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const items: AdminUser[] = snapshot.docs.map((d) => ({
-        id: d.id,
-        ...(d.data() as Omit<AdminUser, 'id'>),
-      }));
-      items.sort((a, b) => {
-        if (a.email === BOOTSTRAP_ADMIN_EMAIL) return -1;
-        if (b.email === BOOTSTRAP_ADMIN_EMAIL) return 1;
-        return a.fullName.localeCompare(b.fullName, 'id');
-      });
-      onData(items);
-    },
-    (error) => {
-      if (onError) {
-        try {
-          handleFirestoreError(error, OperationType.LIST, path);
-        } catch (wrapped) {
-          onError(wrapped as Error);
-        }
-      } else {
-        handleFirestoreError(error, OperationType.LIST, path);
-      }
-    }
-  );
+export function subscribeToAdmins(onData: (admins: AdminUser[]) => void, onError?: (err: Error) => void): () => void {
+  let active = true;
+  const load = async () => {
+    try {
+      const user = auth.currentUser;
+      if (!user) throw new Error('Sesi login tidak ditemukan.');
+      const result = await callAppsScript('listAdmins', await user.getIdToken());
+      const items = (Array.isArray(result.data) ? result.data : []).map((row: Record<string, unknown>) => ({
+        id: String(row.email ?? ''), email: String(row.email ?? ''), fullName: String(row.fullName ?? ''),
+        roleLabel: String(row.roleLabel ?? ''), signatureUrl: String(row.signatureUrl ?? ''),
+        addedByEmail: String(row.addedByEmail ?? ''), createdAt: row.createdAt, updatedAt: row.updatedAt,
+      })) as AdminUser[];
+      items.sort((a,b) => a.email === BOOTSTRAP_ADMIN_EMAIL ? -1 : b.email === BOOTSTRAP_ADMIN_EMAIL ? 1 : a.fullName.localeCompare(b.fullName,'id'));
+      if(active) onData(items);
+    } catch(e) { if(active) onError?.(e instanceof Error ? e : new Error(String(e))); }
+  };
+  void load();
+  const timer = window.setInterval(load, 15000);
+  return () => { active = false; window.clearInterval(timer); };
 }
 
 export async function addAdminUser(
