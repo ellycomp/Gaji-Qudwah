@@ -1,4 +1,3 @@
-import { Timestamp } from 'firebase/firestore';
 import { User } from 'firebase/auth';
 import { auth } from '../lib/firebase';
 import {
@@ -289,7 +288,6 @@ function buildSlipVerificationPayload(params: {
 }
 
 function toMillis(val: unknown): number {
-  if (val instanceof Timestamp) return val.toMillis();
   if (val && typeof val === 'object' && 'seconds' in val) {
     return Number((val as { seconds: number }).seconds) * 1000;
   }
