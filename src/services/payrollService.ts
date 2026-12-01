@@ -466,9 +466,6 @@ export async function updatePayrollElectronicSignatureMeta(record: PayrollRecord
 }
 
 export async function ensureSlipVerificationSynced(record: PayrollRecord, settings: SchoolSettings): Promise<string> {
-  const code = record.verificationCode && BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(record.verificationCode)
-    ? record.verificationCode : buildFallbackVerificationCode(record.id, record.periodMonth);
-  if (record.verificationCode === code && record.driveLink) return code;
   return updatePayrollElectronicSignatureMeta(record, settings, record.driveLink || '');
 }
 
