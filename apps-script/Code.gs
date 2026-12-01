@@ -136,7 +136,7 @@ function finishSignatureUpload_(id,totalChunks) {
   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK,DriveApp.Permission.VIEW);
   for(let i=0;i<info.totalChunks;i++) props.deleteProperty("SIG_CHUNK_"+id+"_"+i);
   props.deleteProperty(metaKey);
-  return {url:file.getUrl(),fileId:file.getId()};
+  return {url:"https://drive.google.com/uc?export=view&id="+file.getId(),fileId:file.getId()};
 }
 
 function parse_(v) { if (typeof v === "string") { try { return JSON.parse(v); } catch (_) {} } return v || {}; }
