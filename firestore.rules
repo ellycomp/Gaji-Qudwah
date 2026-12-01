@@ -1,0 +1,236 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Global Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(ownerId) {
+      return isSignedIn() && request.auth.uid == ownerId;
+    }
+
+    // Validation Blueprint: SchoolSettings
+    function isValidSchoolSettings(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'schoolName',
+          'treasurerName',
+          'rateMengajar',
+          'rateRapat',
+          'seededInitialData',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'schoolName',
+          'treasurerName',
+          'rateMengajar',
+          'rateRapat',
+          'seededInitialData',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerId == request.auth.uid
+        && data.schoolName is string
+        && data.schoolName.size() >= 1
+        && data.schoolName.size() <= 120
+        && data.treasurerName is string
+        && data.treasurerName.size() >= 1
+        && data.treasurerName.size() <= 100
+        && data.rateMengajar is number
+        && data.rateMengajar >= 0
+        && data.rateMengajar <= 10000000
+        && data.rateRapat is number
+        && data.rateRapat >= 0
+        && data.rateRapat <= 10000000
+        && data.seededInitialData is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: PayrollRecord
+    function isValidPayrollRecord(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'employeeName',
+          'role',
+          'employmentStatus',
+          'baseSalary',
+          'allowance',
+          'teachingHours',
+          'meetingHours',
+          'teachingRate',
+          'meetingRate',
+          'overtimePay',
+          'activityPay',
+          'totalPay',
+          'periodMonth',
+          'dateLabel',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'employeeName',
+          'role',
+          'employmentStatus',
+          'baseSalary',
+          'allowance',
+          'teachingHours',
+          'meetingHours',
+          'teachingRate',
+          'meetingRate',
+          'overtimePay',
+          'activityPay',
+          'totalPay',
+          'periodMonth',
+          'dateLabel',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerId == request.auth.uid
+        && data.employeeName is string
+        && data.employeeName.size() >= 1
+        && data.employeeName.size() <= 120
+        && data.role is string
+        && (data.role == 'Guru' || data.role == 'Karyawan')
+        && data.employmentStatus is string
+        && (data.employmentStatus == 'Tetap' || data.employmentStatus == 'Honorer' || data.employmentStatus == 'Kontrak')
+        && data.baseSalary is number
+        && data.baseSalary >= 0
+        && data.baseSalary <= 1000000000
+        && data.allowance is number
+        && data.allowance >= 0
+        && data.allowance <= 1000000000
+        && data.teachingHours is number
+        && data.teachingHours >= 0
+        && data.teachingHours <= 1000
+        && data.meetingHours is number
+        && data.meetingHours >= 0
+        && data.meetingHours <= 1000
+        && data.teachingRate is number
+        && data.teachingRate >= 0
+        && data.teachingRate <= 10000000
+        && data.meetingRate is number
+        && data.meetingRate >= 0
+        && data.meetingRate <= 10000000
+        && data.overtimePay is number
+        && data.overtimePay >= 0
+        && data.overtimePay <= 1000000000
+        && data.activityPay is number
+        && data.activityPay >= 0
+        && data.activityPay <= 1000000000
+        && data.totalPay is number
+        && data.totalPay >= 0
+        && data.totalPay <= 5000000000
+        && data.periodMonth is string
+        && data.periodMonth.size() == 7
+        && data.periodMonth.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+        && data.dateLabel is string
+        && data.dateLabel.size() >= 1
+        && data.dateLabel.size() <= 40
+        && data.status is string
+        && (data.status == 'Draft' || data.status == 'Lunas')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Collection: schoolSettings
+    match /schoolSettings/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidSchoolSettings(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidSchoolSettings(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['rateMengajar', 'rateRapat', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['schoolName', 'treasurerName', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['seededInitialData', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['schoolName', 'treasurerName', 'rateMengajar', 'rateRapat', 'seededInitialData', 'updatedAt'])
+        );
+
+      allow delete: if isVerified() && isValidId(userId) && isOwner(userId);
+    }
+
+    // Collection: payrollRecords
+    match /payrollRecords/{recordId} {
+      allow get: if isValidId(recordId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(recordId)
+        && isValidPayrollRecord(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(recordId)
+        && isOwner(existing().ownerId)
+        && isValidPayrollRecord(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().status != 'Lunas'
+        && (
+          (incoming().status == 'Draft' && incoming().diff(existing()).affectedKeys().hasOnly([
+            'employeeName', 'role', 'employmentStatus', 'baseSalary', 'allowance',
+            'teachingHours', 'meetingHours', 'teachingRate', 'meetingRate',
+            'overtimePay', 'activityPay', 'totalPay', 'periodMonth', 'dateLabel', 'updatedAt'
+          ]))
+          || (incoming().status == 'Lunas' && incoming().diff(existing()).affectedKeys().hasOnly([
+            'employeeName', 'role', 'employmentStatus', 'baseSalary', 'allowance',
+            'teachingHours', 'meetingHours', 'teachingRate', 'meetingRate',
+            'overtimePay', 'activityPay', 'totalPay', 'periodMonth', 'dateLabel', 'status', 'updatedAt'
+          ]))
+        );
+
+      allow delete: if isVerified() && isValidId(recordId) && isOwner(existing().ownerId);
+    }
+  }
+}

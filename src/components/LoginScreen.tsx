@@ -1,0 +1,112 @@
+import React from 'react';
+import { Calculator, FileText, History, LogIn, ShieldCheck } from 'lucide-react';
+import { SCHOOL_LOGO_DATA_URL } from '../assets/schoolLogo';
+
+interface LoginScreenProps {
+  onSignIn: () => void;
+  isSigningIn: boolean;
+  authError: string | null;
+}
+
+export const LoginScreen: React.FC<LoginScreenProps> = ({
+  onSignIn,
+  isSigningIn,
+  authError,
+}) => {
+  return (
+    <div className="min-h-screen bg-[#F5F7FA] flex items-center justify-center p-4 md:p-8">
+      <div className="w-full max-w-4xl bg-white rounded-3xl shadow-[0_4px_24px_rgba(11,28,48,0.08)] overflow-hidden grid grid-cols-1 md:grid-cols-12 items-stretch">
+        {/* Left Informational Panel */}
+        <div className="md:col-span-7 bg-gradient-to-br from-[#005EA4] to-[#006E1C] text-white p-8 md:p-10 flex flex-col justify-between gap-8">
+          <div className="flex items-center gap-3.5">
+            <img
+              src={SCHOOL_LOGO_DATA_URL}
+              alt="Logo SIT Qudwah Sungai Rengit"
+              referrerPolicy="no-referrer"
+              className="w-12 h-12 rounded-full object-contain bg-white p-1 shrink-0"
+            />
+            <div className="min-w-0">
+              <p className="text-xs text-white/80 truncate">
+                SIT Qudwah Sungai Rengit
+              </p>
+              <h1 className="text-xl font-bold tracking-tight">
+                GajiKu Sekolah
+              </h1>
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <h2 className="text-2xl md:text-3xl font-bold leading-tight text-balance">
+              Kelola Perhitungan Gaji Guru &amp; Karyawan dengan Cepat dan Transparan
+            </h2>
+            <p className="text-sm text-white/85 leading-relaxed max-w-md">
+              Hitung gaji pokok, tunjangan, honor mengajar, rapat, lembur, serta ekspor slip gaji PDF resmi dalam satu alur kerja yang tersimpan aman.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-white/20">
+            <div className="flex items-start gap-2.5">
+              <Calculator className="w-5 h-5 shrink-0 text-white/90 mt-0.5" />
+              <div>
+                <p className="text-xs font-semibold">Hitung Otomatis</p>
+                <p className="text-xs text-white/75">Tarif jam mengajar &amp; rapat</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-2.5">
+              <FileText className="w-5 h-5 shrink-0 text-white/90 mt-0.5" />
+              <div>
+                <p className="text-xs font-semibold">Slip PDF Resmi</p>
+                <p className="text-xs text-white/75">Siap cetak &amp; dibagikan</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-2.5">
+              <History className="w-5 h-5 shrink-0 text-white/90 mt-0.5" />
+              <div>
+                <p className="text-xs font-semibold">Arsip Bulanan</p>
+                <p className="text-xs text-white/75">Tersinkronisasi otomatis</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Right Sign-in Panel */}
+        <div className="md:col-span-5 p-8 md:p-10 flex flex-col justify-center gap-6 bg-white">
+          <div className="space-y-2">
+            <h3 className="text-xl font-bold text-[#0B1C30]">
+              Masuk ke Akun Bendahara
+            </h3>
+            <p className="text-sm text-[#404752] leading-relaxed">
+              Gunakan akun Google Anda untuk mengakses kalkulator gaji, riwayat slip, dan pengaturan tarif sekolah.
+            </p>
+          </div>
+
+          {authError && (
+            <div
+              role="alert"
+              className="p-3.5 rounded-xl bg-[#FFDAD6] text-[#410002] text-xs font-medium leading-relaxed"
+            >
+              {authError}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={onSignIn}
+            disabled={isSigningIn}
+            className="w-full inline-flex items-center justify-center gap-2.5 min-h-[48px] px-5 py-3 rounded-xl bg-[#005EA4] text-white text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] disabled:opacity-60 transition-transform cursor-pointer whitespace-nowrap"
+          >
+            <LogIn className="w-4 h-4 shrink-0" />
+            <span>{isSigningIn ? 'Menghubungkan...' : 'Masuk dengan Google'}</span>
+          </button>
+
+          <div className="flex items-start gap-2.5 pt-2 text-xs text-[#707783]">
+            <ShieldCheck className="w-4 h-4 text-[#006E1C] shrink-0 mt-0.5" />
+            <span>
+              Data slip gaji dan tarif honor tersimpan secara pribadi per akun dan terenkripsi di layanan cloud.
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

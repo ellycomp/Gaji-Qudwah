@@ -1,0 +1,73 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
+
+  --color-brand-blue: #1E88E5;
+  --color-brand-green: #43A047;
+  --color-brand-orange: #FB8C00;
+  --color-primary-95: #EAF1FF;
+  --color-primary-90: #D3E4FF;
+  --color-secondary-95: #C8FFC0;
+  --color-secondary-99: #F6FFF0;
+  --color-tertiary-95: #FFEDE2;
+
+  --color-light-primary: #005EA4;
+  --color-light-on-primary: #FFFFFF;
+  --color-light-primary-container: #D3E4FF;
+  --color-light-on-primary-container: #001C38;
+  --color-light-secondary: #006E1C;
+  --color-light-on-secondary: #FFFFFF;
+  --color-light-secondary-container: #C8FFC0;
+  --color-light-on-secondary-container: #002204;
+  --color-light-tertiary: #8C4C00;
+  --color-light-on-tertiary: #FFFFFF;
+  --color-light-tertiary-container: #FFDCC2;
+  --color-light-on-tertiary-container: #2E1500;
+  --color-light-error: #BA1A1A;
+  --color-light-on-error: #FFFFFF;
+  --color-light-error-container: #FFDAD6;
+  --color-light-on-error-container: #410002;
+  --color-light-background: #F5F7FA;
+  --color-light-on-background: #0B1C30;
+  --color-light-surface: #FFFFFF;
+  --color-light-surface-dim: #E2E8F0;
+  --color-light-surface-container-low: #F5F7FA;
+  --color-light-surface-container: #EFF4FF;
+  --color-light-surface-container-high: #E5EEFF;
+  --color-light-on-surface: #0B1C30;
+  --color-light-on-surface-variant: #404752;
+  --color-light-outline: #707783;
+  --color-light-outline-variant: #CBD5E1;
+  --color-light-inverse-surface: #213145;
+  --color-light-inverse-on-surface: #EAF1FF;
+}
+
+@layer base {
+  body {
+    font-family: "Poppins", ui-sans-serif, system-ui, sans-serif;
+    background-color: #F5F7FA;
+    color: #0B1C30;
+  }
+}
+
+@keyframes screenEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.screen-enter {
+  animation: screenEnter 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen-enter {
+    animation: none;
+  }
+}

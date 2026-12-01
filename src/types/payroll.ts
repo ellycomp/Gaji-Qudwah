@@ -1,0 +1,264 @@
+export type EmployeeRole = 'Guru' | 'Karyawan';
+export type EmploymentStatus = 'Tetap' | 'Honorer' | 'Kontrak';
+export type SlipStatus = 'Draft' | 'Lunas';
+
+export interface SchoolSettings {
+  ownerId: string;
+  schoolName: string;
+  treasurerName: string;
+  rateMengajar: number;
+  rateRapat: number;
+  seededInitialData: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface PayrollRecord {
+  id: string;
+  ownerId: string;
+  employeeName: string;
+  role: EmployeeRole;
+  employmentStatus: EmploymentStatus;
+  baseSalary: number;
+  allowance: number;
+  teachingHours: number;
+  meetingHours: number;
+  teachingRate: number;
+  meetingRate: number;
+  overtimePay: number;
+  activityPay: number;
+  totalPay: number;
+  periodMonth: string; // YYYY-MM
+  dateLabel: string;
+  status: SlipStatus;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export const BLUEPRINT_LIMITS = {
+  SCHOOL_NAME_MAX: 120,
+  TREASURER_NAME_MAX: 100,
+  EMPLOYEE_NAME_MAX: 120,
+  DATE_LABEL_MAX: 40,
+  PERIOD_PATTERN: /^[0-9]{4}-(0[1-9]|1[0-2])$/,
+  MAX_HOURS: 1000,
+  MAX_RATE: 10000000,
+  MAX_COMPONENT: 1000000000,
+  MAX_TOTAL: 5000000000,
+} as const;
+
+export const DEFAULT_SETTINGS = {
+  schoolName: 'SIT Qudwah Sungai Rengit',
+  treasurerName: 'Ibu Ratna',
+  rateMengajar: 5000,
+  rateRapat: 2500,
+};
+
+export function formatRupiah(amount: number): string {
+  const safe = Number.isFinite(amount) ? Math.max(0, Math.round(amount)) : 0;
+  return 'Rp ' + safe.toLocaleString('id-ID');
+}
+
+export function parseNumericInput(val: string | number): number {
+  const digits = String(val ?? '').replace(/\D/g, '');
+  return digits ? parseInt(digits, 10) : 0;
+}
+
+export function formatNumberInput(val: number): string {
+  if (!val || val <= 0) return '';
+  return Math.round(val).toLocaleString('id-ID');
+}
+
+const INDONESIAN_MONTHS = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
+const INDONESIAN_MONTHS_SHORT = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
+];
+
+export function formatPeriodMonthLong(periodMonth: string): string {
+  const [year, monthStr] = periodMonth.split('-');
+  const idx = parseInt(monthStr, 10) - 1;
+  if (idx >= 0 && idx < 12 && year) {
+    return `${INDONESIAN_MONTHS[idx]} ${year}`;
+  }
+  return periodMonth;
+}
+
+export function formatPeriodMonthShort(periodMonth: string): string {
+  const [year, monthStr] = periodMonth.split('-');
+  const idx = parseInt(monthStr, 10) - 1;
+  if (idx >= 0 && idx < 12 && year) {
+    return `${INDONESIAN_MONTHS_SHORT[idx]} ${year}`;
+  }
+  return periodMonth;
+}
+
+export function getCurrentPeriodMonth(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
+}
+
+export function formatTodayDateLabel(): string {
+  const now = new Date();
+  const d = now.getDate();
+  const m = INDONESIAN_MONTHS_SHORT[now.getMonth()];
+  const y = now.getFullYear();
+  return `${d} ${m} ${y}`;
+}
+
+export function getInitialSampleRecords(ownerId: string): Omit<PayrollRecord, 'id' | 'createdAt' | 'updatedAt'>[] {
+  return [
+    {
+      ownerId,
+      employeeName: 'Siti Rahmawati, S.Pd',
+      role: 'Guru',
+      employmentStatus: 'Tetap',
+      baseSalary: 2500000,
+      allowance: 600000,
+      teachingHours: 12,
+      meetingHours: 4,
+      teachingRate: 5000,
+      meetingRate: 2500,
+      overtimePay: 180000,
+      activityPay: 100000,
+      totalPay: 3450000,
+      periodMonth: '2026-11',
+      dateLabel: '28 Nov 2026',
+      status: 'Lunas',
+    },
+    {
+      ownerId,
+      employeeName: 'Ahmad Fauzi',
+      role: 'Karyawan',
+      employmentStatus: 'Tetap',
+      baseSalary: 1800000,
+      allowance: 350000,
+      teachingHours: 0,
+      meetingHours: 4,
+      teachingRate: 5000,
+      meetingRate: 2500,
+      overtimePay: 80000,
+      activityPay: 0,
+      totalPay: 2240000,
+      periodMonth: '2026-11',
+      dateLabel: '27 Nov 2026',
+      status: 'Lunas',
+    },
+    {
+      ownerId,
+      employeeName: 'Budi Santoso, M.Pd',
+      role: 'Guru',
+      employmentStatus: 'Honorer',
+      baseSalary: 0,
+      allowance: 0,
+      teachingHours: 96,
+      meetingHours: 6,
+      teachingRate: 5000,
+      meetingRate: 2500,
+      overtimePay: 90000,
+      activityPay: 100000,
+      totalPay: 685000,
+      periodMonth: '2026-11',
+      dateLabel: '26 Nov 2026',
+      status: 'Lunas',
+    },
+    {
+      ownerId,
+      employeeName: 'Dewi Lestari',
+      role: 'Karyawan',
+      employmentStatus: 'Kontrak',
+      baseSalary: 0,
+      allowance: 0,
+      teachingHours: 0,
+      meetingHours: 10,
+      teachingRate: 5000,
+      meetingRate: 2500,
+      overtimePay: 250000,
+      activityPay: 150000,
+      totalPay: 425000,
+      periodMonth: '2026-11',
+      dateLabel: '25 Nov 2026',
+      status: 'Lunas',
+    },
+    {
+      ownerId,
+      employeeName: 'Hendra Wijaya, S.Si',
+      role: 'Guru',
+      employmentStatus: 'Tetap',
+      baseSalary: 2400000,
+      allowance: 550000,
+      teachingHours: 24,
+      meetingHours: 6,
+      teachingRate: 5000,
+      meetingRate: 2500,
+      overtimePay: 60000,
+      activityPay: 50000,
+      totalPay: 3195000,
+      periodMonth: '2026-11',
+      dateLabel: '24 Nov 2026',
+      status: 'Lunas',
+    },
+    {
+      ownerId,
+      employeeName: 'Rina Kartika, S.Pd',
+      role: 'Guru',
+      employmentStatus: 'Honorer',
+      baseSalary: 0,
+      allowance: 0,
+      teachingHours: 80,
+      meetingHours: 8,
+      teachingRate: 5000,
+      meetingRate: 2500,
+      overtimePay: 70000,
+      activityPay: 50000,
+      totalPay: 540000,
+      periodMonth: '2026-10',
+      dateLabel: '30 Okt 2026',
+      status: 'Lunas',
+    },
+    {
+      ownerId,
+      employeeName: 'Slamet Riyadi',
+      role: 'Karyawan',
+      employmentStatus: 'Tetap',
+      baseSalary: 1750000,
+      allowance: 300000,
+      teachingHours: 0,
+      meetingHours: 4,
+      teachingRate: 5000,
+      meetingRate: 2500,
+      overtimePay: 90000,
+      activityPay: 0,
+      totalPay: 2150000,
+      periodMonth: '2026-10',
+      dateLabel: '29 Okt 2026',
+      status: 'Lunas',
+    },
+  ];
+}

@@ -1,0 +1,187 @@
+{
+  "entities": {
+    "SchoolSettings": {
+      "title": "SchoolSettings",
+      "description": "Konfigurasi tarif honorarium dan identitas sekolah milik pengguna.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID pemilik pengaturan sekolah.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "schoolName": {
+          "type": "string",
+          "description": "Nama resmi sekolah.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "treasurerName": {
+          "type": "string",
+          "description": "Nama bendahara atau staf tata usaha.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "rateMengajar": {
+          "type": "number",
+          "description": "Tarif honor mengajar per jam dalam Rupiah."
+        },
+        "rateRapat": {
+          "type": "number",
+          "description": "Tarif honor rapat per jam dalam Rupiah."
+        },
+        "seededInitialData": {
+          "type": "boolean",
+          "description": "Penanda apakah data contoh awal sudah dibuat."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan dokumen."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan terakhir."
+        }
+      },
+      "required": [
+        "ownerId",
+        "schoolName",
+        "treasurerName",
+        "rateMengajar",
+        "rateRapat",
+        "seededInitialData",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PayrollRecord": {
+      "title": "PayrollRecord",
+      "description": "Catatan perhitungan dan slip gaji guru atau karyawan.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID pemilik catatan gaji.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "employeeName": {
+          "type": "string",
+          "description": "Nama lengkap guru atau karyawan.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["Guru", "Karyawan"],
+          "description": "Kategori pegawai."
+        },
+        "employmentStatus": {
+          "type": "string",
+          "enum": ["Tetap", "Honorer", "Kontrak"],
+          "description": "Status kepegawaian."
+        },
+        "baseSalary": {
+          "type": "number",
+          "description": "Gaji pokok dalam Rupiah."
+        },
+        "allowance": {
+          "type": "number",
+          "description": "Tunjangan dalam Rupiah."
+        },
+        "teachingHours": {
+          "type": "number",
+          "description": "Jumlah jam mengajar."
+        },
+        "meetingHours": {
+          "type": "number",
+          "description": "Jumlah jam rapat."
+        },
+        "teachingRate": {
+          "type": "number",
+          "description": "Tarif honor mengajar per jam saat perhitungan."
+        },
+        "meetingRate": {
+          "type": "number",
+          "description": "Tarif honor rapat per jam saat perhitungan."
+        },
+        "overtimePay": {
+          "type": "number",
+          "description": "Honor lembur dalam Rupiah."
+        },
+        "activityPay": {
+          "type": "number",
+          "description": "Honor kegiatan dalam Rupiah."
+        },
+        "totalPay": {
+          "type": "number",
+          "description": "Total gaji diterima dalam Rupiah."
+        },
+        "periodMonth": {
+          "type": "string",
+          "description": "Periode bulan dalam format YYYY-MM.",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+          "maxLength": 7
+        },
+        "dateLabel": {
+          "type": "string",
+          "description": "Label tanggal perhitungan singkat.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Draft", "Lunas"],
+          "description": "Status penyelesaian slip gaji."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan catatan gaji."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan catatan gaji."
+        }
+      },
+      "required": [
+        "ownerId",
+        "employeeName",
+        "role",
+        "employmentStatus",
+        "baseSalary",
+        "allowance",
+        "teachingHours",
+        "meetingHours",
+        "teachingRate",
+        "meetingRate",
+        "overtimePay",
+        "activityPay",
+        "totalPay",
+        "periodMonth",
+        "dateLabel",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/schoolSettings/{userId}": {
+      "schema": {
+        "$ref": "#/entities/SchoolSettings"
+      },
+      "description": "Dokumen konfigurasi tarif honor dan profil sekolah per pengguna."
+    },
+    "/payrollRecords/{recordId}": {
+      "schema": {
+        "$ref": "#/entities/PayrollRecord"
+      },
+      "description": "Koleksi riwayat slip gaji guru dan karyawan milik pengguna."
+    }
+  }
+}

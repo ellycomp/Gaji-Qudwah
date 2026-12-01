@@ -1,0 +1,622 @@
+import React, { useMemo, useState } from 'react';
+import {
+  CheckCircle2,
+  GraduationCap,
+  Minus,
+  Plus,
+  ReceiptText,
+  Save,
+  User,
+} from 'lucide-react';
+import {
+  BLUEPRINT_LIMITS,
+  EmployeeRole,
+  EmploymentStatus,
+  formatNumberInput,
+  formatPeriodMonthLong,
+  formatRupiah,
+  formatTodayDateLabel,
+  getCurrentPeriodMonth,
+  parseNumericInput,
+  PayrollRecord,
+  SchoolSettings,
+  SlipStatus,
+} from '../types/payroll';
+import { PayrollInputPayload } from '../services/payrollService';
+
+interface HitungGajiViewProps {
+  settings: SchoolSettings;
+  editingDraft?: PayrollRecord | null;
+  onSubmitPayroll: (
+    payload: PayrollInputPayload,
+    draftId?: string
+  ) => Promise<void>;
+  onCancelEdit?: () => void;
+}
+
+export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
+  settings,
+  editingDraft,
+  onSubmitPayroll,
+  onCancelEdit,
+}) => {
+  const [role, setRole] = useState<EmployeeRole>(editingDraft?.role ?? 'Guru');
+  const [employeeName, setEmployeeName] = useState(
+    editingDraft?.employeeName ?? ''
+  );
+  const [employmentStatus, setEmploymentStatus] = useState<EmploymentStatus>(
+    editingDraft?.employmentStatus ?? 'Tetap'
+  );
+  const [periodMonth, setPeriodMonth] = useState(
+    editingDraft?.periodMonth ?? getCurrentPeriodMonth()
+  );
+  const [baseSalaryText, setBaseSalaryText] = useState(
+    editingDraft ? formatNumberInput(editingDraft.baseSalary) : '2.500.000'
+  );
+  const [allowanceText, setAllowanceText] = useState(
+    editingDraft ? formatNumberInput(editingDraft.allowance) : '600.000'
+  );
+  const [teachingHours, setTeachingHours] = useState(
+    editingDraft?.teachingHours ?? 12
+  );
+  const [meetingHours, setMeetingHours] = useState(
+    editingDraft?.meetingHours ?? 4
+  );
+  const [overtimeText, setOvertimeText] = useState(
+    editingDraft ? formatNumberInput(editingDraft.overtimePay) : ''
+  );
+  const [activityText, setActivityText] = useState(
+    editingDraft ? formatNumberInput(editingDraft.activityPay) : ''
+  );
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const isTetap = employmentStatus === 'Tetap';
+  const isGuru = role === 'Guru';
+
+  const rateMengajar = settings.rateMengajar;
+  const rateRapat = settings.rateRapat;
+
+  const summary = useMemo(() => {
+    const pokok = isTetap ? parseNumericInput(baseSalaryText) : 0;
+    const tunjangan = parseNumericInput(allowanceText);
+    const activeTeachingHours = isGuru ? teachingHours : 0;
+    const honorMengajar = activeTeachingHours * rateMengajar;
+    const honorRapat = meetingHours * rateRapat;
+    const lembur = parseNumericInput(overtimeText);
+    const kegiatan = parseNumericInput(activityText);
+    const total = pokok + tunjangan + honorMengajar + honorRapat + lembur + kegiatan;
+
+    return {
+      pokok,
+      tunjangan,
+      activeTeachingHours,
+      honorMengajar,
+      honorRapat,
+      lembur,
+      kegiatan,
+      total,
+    };
+  }, [
+    isTetap,
+    isGuru,
+    baseSalaryText,
+    allowanceText,
+    teachingHours,
+    meetingHours,
+    overtimeText,
+    activityText,
+    rateMengajar,
+    rateRapat,
+  ]);
+
+  const handleRoleSwitch = (nextRole: EmployeeRole) => {
+    setRole(nextRole);
+    if (nextRole === 'Guru' && employmentStatus === 'Kontrak') {
+      setEmploymentStatus('Honorer');
+    } else if (nextRole === 'Karyawan' && employmentStatus === 'Honorer') {
+      setEmploymentStatus('Kontrak');
+    }
+  };
+
+  const stepHours = (
+    setter: React.Dispatch<React.SetStateAction<number>>,
+    delta: number
+  ) => {
+    setter((prev) =>
+      Math.max(0, Math.min(BLUEPRINT_LIMITS.MAX_HOURS, prev + delta))
+    );
+  };
+
+  const handleCurrencyChange = (
+    value: string,
+    setter: React.Dispatch<React.SetStateAction<string>>
+  ) => {
+    const num = parseNumericInput(value);
+    setter(formatNumberInput(Math.min(num, BLUEPRINT_LIMITS.MAX_COMPONENT)));
+  };
+
+  const handleSave = async (targetStatus: SlipStatus) => {
+    setFormError(null);
+    const trimmedName = employeeName.trim();
+    if (!trimmedName) {
+      setFormError('Nama lengkap guru atau karyawan wajib diisi.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const payload: PayrollInputPayload = {
+        employeeName: trimmedName,
+        role,
+        employmentStatus,
+        baseSalary: summary.pokok,
+        allowance: summary.tunjangan,
+        teachingHours: summary.activeTeachingHours,
+        meetingHours,
+        teachingRate: rateMengajar,
+        meetingRate: rateRapat,
+        overtimePay: summary.lembur,
+        activityPay: summary.kegiatan,
+        periodMonth,
+        dateLabel: formatTodayDateLabel(),
+        status: targetStatus,
+      };
+      await onSubmitPayroll(payload, editingDraft?.id);
+    } catch (err) {
+      setFormError(
+        err instanceof Error ? err.message : 'Gagal menyimpan perhitungan gaji.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-5 screen-enter">
+      {/* Mobile Live Total Banner */}
+      <div className="lg:hidden bg-white rounded-2xl px-4 py-3 shadow-[0_2px_12px_rgba(11,28,48,0.06)] flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs text-[#404752]">Estimasi Total Gaji</p>
+          <p className="text-sm font-semibold text-[#0B1C30] truncate">
+            {employeeName.trim() || (isGuru ? 'Guru Baru' : 'Karyawan Baru')}
+          </p>
+        </div>
+        <div className="text-right shrink-0">
+          <span className="text-base font-bold text-[#006E1C] tabular-nums">
+            {formatRupiah(summary.total)}
+          </span>
+        </div>
+      </div>
+
+      {/* Segmented Control: Guru | Karyawan */}
+      <div className="max-w-md w-full">
+        <div
+          role="tablist"
+          aria-label="Kategori Pegawai"
+          className="grid grid-cols-2 gap-1 p-1 rounded-full bg-[#EFF4FF] border border-[#CBD5E1]"
+        >
+          <button
+            role="tab"
+            aria-selected={isGuru}
+            type="button"
+            onClick={() => handleRoleSwitch('Guru')}
+            className={`min-h-[42px] rounded-full text-sm font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
+              isGuru
+                ? 'bg-[#005EA4] text-white shadow-sm'
+                : 'text-[#404752] hover:bg-[#E5EEFF]'
+            }`}
+          >
+            <GraduationCap className="w-4 h-4 shrink-0" />
+            <span>Guru</span>
+          </button>
+          <button
+            role="tab"
+            aria-selected={!isGuru}
+            type="button"
+            onClick={() => handleRoleSwitch('Karyawan')}
+            className={`min-h-[42px] rounded-full text-sm font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
+              !isGuru
+                ? 'bg-[#005EA4] text-white shadow-sm'
+                : 'text-[#404752] hover:bg-[#E5EEFF]'
+            }`}
+          >
+            <User className="w-4 h-4 shrink-0" />
+            <span>Karyawan</span>
+          </button>
+        </div>
+      </div>
+
+      {formError && (
+        <div
+          role="alert"
+          className="p-3.5 rounded-xl bg-[#FFDAD6] text-[#410002] text-sm font-medium"
+        >
+          {formError}
+        </div>
+      )}
+
+      {/* Main 2-Column Layout on Desktop */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Left: Input Sections */}
+        <div className="lg:col-span-7 flex flex-col gap-4">
+          {/* Card 1: Identitas & Status */}
+          <section className="bg-white rounded-2xl p-4 sm:p-5 shadow-[0_2px_12px_rgba(11,28,48,0.06)] flex flex-col gap-4">
+            <h2 className="text-base font-semibold text-[#0B1C30]">
+              Identitas &amp; Status Kepegawaian
+            </h2>
+
+            <label className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-[#404752]">
+                Nama Lengkap
+              </span>
+              <input
+                type="text"
+                value={employeeName}
+                maxLength={BLUEPRINT_LIMITS.EMPLOYEE_NAME_MAX}
+                onChange={(e) => setEmployeeName(e.target.value)}
+                placeholder="Contoh: Siti Rahmawati, S.Pd"
+                className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0B1C30] placeholder:text-[#707783] focus:border-[#005EA4] focus:ring-1 focus:ring-[#005EA4] focus:outline-none"
+              />
+            </label>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <label className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-[#404752]">
+                  Status Kepegawaian
+                </span>
+                <select
+                  value={employmentStatus}
+                  onChange={(e) =>
+                    setEmploymentStatus(e.target.value as EmploymentStatus)
+                  }
+                  className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0B1C30] focus:border-[#005EA4] focus:ring-1 focus:ring-[#005EA4] focus:outline-none"
+                >
+                  <option value="Tetap">Tetap</option>
+                  <option value="Honorer">Honorer</option>
+                  <option value="Kontrak">Kontrak</option>
+                </select>
+              </label>
+
+              <label className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-[#404752]">
+                  Periode Bulan
+                </span>
+                <input
+                  type="month"
+                  value={periodMonth}
+                  onChange={(e) => setPeriodMonth(e.target.value)}
+                  className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0B1C30] focus:border-[#005EA4] focus:ring-1 focus:ring-[#005EA4] focus:outline-none"
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <label className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[#404752]">
+                    Gaji Pokok (Tetap)
+                  </span>
+                  <span className="text-xs text-[#707783]">
+                    {isTetap ? 'Aktif' : 'Nonaktif'}
+                  </span>
+                </div>
+                <div className="relative flex items-center">
+                  <span className="text-sm font-semibold text-[#707783] absolute left-3.5 pointer-events-none">
+                    Rp
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    disabled={!isTetap}
+                    value={isTetap ? baseSalaryText : ''}
+                    placeholder={isTetap ? '0' : 'Hanya pegawai Tetap'}
+                    onChange={(e) =>
+                      handleCurrencyChange(e.target.value, setBaseSalaryText)
+                    }
+                    className="w-full min-h-[48px] pl-10 pr-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0B1C30] tabular-nums focus:border-[#005EA4] focus:ring-1 focus:ring-[#005EA4] focus:outline-none disabled:bg-[#F5F7FA] disabled:text-[#707783] disabled:cursor-not-allowed"
+                  />
+                </div>
+              </label>
+
+              <label className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[#404752]">
+                    Tunjangan
+                  </span>
+                  <span className="text-xs text-[#707783]">Opsional</span>
+                </div>
+                <div className="relative flex items-center">
+                  <span className="text-sm font-semibold text-[#707783] absolute left-3.5 pointer-events-none">
+                    Rp
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={allowanceText}
+                    placeholder="0"
+                    onChange={(e) =>
+                      handleCurrencyChange(e.target.value, setAllowanceText)
+                    }
+                    className="w-full min-h-[48px] pl-10 pr-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0B1C30] tabular-nums focus:border-[#005EA4] focus:ring-1 focus:ring-[#005EA4] focus:outline-none"
+                  />
+                </div>
+              </label>
+            </div>
+          </section>
+
+          {/* Card 2: Jam Kerja & Rapat */}
+          <section className="bg-white rounded-2xl p-4 sm:p-5 shadow-[0_2px_12px_rgba(11,28,48,0.06)] flex flex-col gap-3">
+            <h2 className="text-base font-semibold text-[#0B1C30]">
+              Jam Kerja &amp; Rapat
+            </h2>
+
+            {/* Stepper: Jam Mengajar */}
+            <div
+              className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border border-[#CBD5E1] ${
+                !isGuru ? 'bg-[#F5F7FA] opacity-75' : 'bg-white'
+              }`}
+            >
+              <div className="flex flex-col min-w-0">
+                <span className="text-sm font-medium text-[#0B1C30] truncate">
+                  {isGuru ? 'Jumlah Jam Mengajar' : 'Honor Mengajar (Khusus Guru)'}
+                </span>
+                <span className="text-xs text-[#404752] tabular-nums">
+                  Tarif {formatRupiah(rateMengajar)} / jam
+                  {!isGuru ? ' · Tidak berlaku' : ''}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  disabled={!isGuru}
+                  onClick={() => stepHours(setTeachingHours, -1)}
+                  aria-label="Kurangi jam mengajar"
+                  className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#EFF4FF] text-[#005EA4] hover:bg-[#D3E4FF] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed transition-transform cursor-pointer"
+                >
+                  <Minus className="w-4 h-4" />
+                </button>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={BLUEPRINT_LIMITS.MAX_HOURS}
+                  disabled={!isGuru}
+                  value={isGuru ? teachingHours : 0}
+                  onChange={(e) =>
+                    setTeachingHours(
+                      Math.max(
+                        0,
+                        Math.min(
+                          BLUEPRINT_LIMITS.MAX_HOURS,
+                          parseInt(e.target.value, 10) || 0
+                        )
+                      )
+                    )
+                  }
+                  aria-label="Jumlah Jam Mengajar"
+                  className="w-12 text-center bg-transparent border-0 p-0 text-base font-semibold text-[#0B1C30] tabular-nums focus:ring-0 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={!isGuru}
+                  onClick={() => stepHours(setTeachingHours, 1)}
+                  aria-label="Tambah jam mengajar"
+                  className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#005EA4] text-white hover:opacity-90 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed transition-transform cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Stepper: Jam Rapat */}
+            <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-white border border-[#CBD5E1]">
+              <div className="flex flex-col min-w-0">
+                <span className="text-sm font-medium text-[#0B1C30] truncate">
+                  Jumlah Jam Rapat
+                </span>
+                <span className="text-xs text-[#404752] tabular-nums">
+                  Tarif {formatRupiah(rateRapat)} / jam · Wajib
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => stepHours(setMeetingHours, -1)}
+                  aria-label="Kurangi jam rapat"
+                  className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#EFF4FF] text-[#005EA4] hover:bg-[#D3E4FF] active:scale-95 transition-transform cursor-pointer"
+                >
+                  <Minus className="w-4 h-4" />
+                </button>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={BLUEPRINT_LIMITS.MAX_HOURS}
+                  value={meetingHours}
+                  onChange={(e) =>
+                    setMeetingHours(
+                      Math.max(
+                        0,
+                        Math.min(
+                          BLUEPRINT_LIMITS.MAX_HOURS,
+                          parseInt(e.target.value, 10) || 0
+                        )
+                      )
+                    )
+                  }
+                  aria-label="Jumlah Jam Rapat"
+                  className="w-12 text-center bg-transparent border-0 p-0 text-base font-semibold text-[#0B1C30] tabular-nums focus:ring-0 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => stepHours(setMeetingHours, 1)}
+                  aria-label="Tambah jam rapat"
+                  className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#005EA4] text-white hover:opacity-90 active:scale-95 transition-transform cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </section>
+
+          {/* Card 3: Honor Tambahan */}
+          <section className="bg-white rounded-2xl p-4 sm:p-5 shadow-[0_2px_12px_rgba(11,28,48,0.06)] flex flex-col gap-3.5">
+            <h2 className="text-base font-semibold text-[#0B1C30]">
+              Honor Tambahan
+            </h2>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <label className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[#404752]">
+                    Honor Lembur
+                  </span>
+                  <span className="text-xs text-[#707783]">Opsional</span>
+                </div>
+                <div className="relative flex items-center">
+                  <span className="text-sm font-semibold text-[#707783] absolute left-3.5 pointer-events-none">
+                    Rp
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={overtimeText}
+                    placeholder="0"
+                    onChange={(e) =>
+                      handleCurrencyChange(e.target.value, setOvertimeText)
+                    }
+                    className="w-full min-h-[48px] pl-10 pr-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0B1C30] tabular-nums focus:border-[#005EA4] focus:ring-1 focus:ring-[#005EA4] focus:outline-none"
+                  />
+                </div>
+              </label>
+
+              <label className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[#404752]">
+                    Honor Kegiatan
+                  </span>
+                  <span className="text-xs text-[#707783]">Opsional</span>
+                </div>
+                <div className="relative flex items-center">
+                  <span className="text-sm font-semibold text-[#707783] absolute left-3.5 pointer-events-none">
+                    Rp
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={activityText}
+                    placeholder="0"
+                    onChange={(e) =>
+                      handleCurrencyChange(e.target.value, setActivityText)
+                    }
+                    className="w-full min-h-[48px] pl-10 pr-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0B1C30] tabular-nums focus:border-[#005EA4] focus:ring-1 focus:ring-[#005EA4] focus:outline-none"
+                  />
+                </div>
+              </label>
+            </div>
+          </section>
+        </div>
+
+        {/* Right: Sticky Summary & Submit Actions */}
+        <div className="lg:col-span-5 lg:sticky lg:top-24 flex flex-col gap-4">
+          <section
+            aria-label="Ringkasan Perhitungan"
+            className="bg-[#EAF1FF] rounded-2xl p-5 border border-[#D3E4FF] flex flex-col gap-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold text-[#001C38]">
+                  Ringkasan Sementara
+                </h2>
+                <p className="text-xs text-[#404752]">
+                  {formatPeriodMonthLong(periodMonth)} · {role} {employmentStatus}
+                </p>
+              </div>
+              <ReceiptText className="w-5 h-5 text-[#005EA4] shrink-0" />
+            </div>
+
+            <div className="flex flex-col gap-2 text-sm pt-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#404752]">
+                  Honor Mengajar ({summary.activeTeachingHours} jam ×{' '}
+                  {formatRupiah(rateMengajar)})
+                </span>
+                <span className="font-semibold text-[#0B1C30] tabular-nums shrink-0 whitespace-nowrap">
+                  {formatRupiah(summary.honorMengajar)}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#404752]">
+                  Honor Rapat ({meetingHours} jam × {formatRupiah(rateRapat)})
+                </span>
+                <span className="font-semibold text-[#0B1C30] tabular-nums shrink-0 whitespace-nowrap">
+                  {formatRupiah(summary.honorRapat)}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#404752]">Gaji Pokok &amp; Tunjangan</span>
+                <span className="font-semibold text-[#0B1C30] tabular-nums shrink-0 whitespace-nowrap">
+                  {formatRupiah(summary.pokok + summary.tunjangan)}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#404752]">Lembur &amp; Kegiatan</span>
+                <span className="font-semibold text-[#0B1C30] tabular-nums shrink-0 whitespace-nowrap">
+                  {formatRupiah(summary.lembur + summary.kegiatan)}
+                </span>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-[#D3E4FF] flex items-center justify-between gap-2">
+              <span className="text-base font-semibold text-[#001C38]">
+                Total Gaji
+              </span>
+              <span className="text-xl font-bold text-[#005EA4] tabular-nums shrink-0 whitespace-nowrap">
+                {formatRupiah(summary.total)}
+              </span>
+            </div>
+          </section>
+
+          <div className="flex flex-col gap-2.5">
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => void handleSave('Lunas')}
+              className="w-full inline-flex items-center justify-center gap-2 min-h-[52px] px-6 py-3 rounded-xl bg-[#005EA4] text-white text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] disabled:opacity-60 transition-transform cursor-pointer whitespace-nowrap"
+            >
+              <CheckCircle2 className="w-5 h-5 shrink-0" />
+              <span>
+                {isSubmitting ? 'Menyimpan...' : 'Simpan & Hitung (Lunas)'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => void handleSave('Draft')}
+              className="w-full inline-flex items-center justify-center gap-2 min-h-[46px] px-5 py-2.5 rounded-xl bg-white text-[#005EA4] border border-[#CBD5E1] text-sm font-semibold hover:bg-[#EAF1FF] active:scale-[0.98] disabled:opacity-60 transition-transform cursor-pointer whitespace-nowrap"
+            >
+              <Save className="w-4 h-4 shrink-0" />
+              <span>Simpan sebagai Draft</span>
+            </button>
+
+            {editingDraft && onCancelEdit && (
+              <button
+                type="button"
+                onClick={onCancelEdit}
+                className="w-full min-h-[42px] px-4 py-2 rounded-xl text-sm font-medium text-[#404752] hover:bg-[#E2E8F0] cursor-pointer"
+              >
+                Batal Edit Draft
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
