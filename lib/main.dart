@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'firebase_options.dart';
 
 Future<void> main() async {
@@ -24,7 +25,127 @@ class GajiQudwahApp extends StatelessWidget {
       cardTheme: CardThemeData(color: Colors.white, elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
     ),
-    home: const DashboardPage(),
+    home: const AuthGate(),
+  );
+}
+
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<User?>(
+      stream: FirebaseAuth.instance.authStateChanges(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        }
+        if (snapshot.hasData) return const DashboardPage();
+        return const LoginPage();
+      },
+    );
+  }
+}
+
+class LoginPage extends StatefulWidget {
+  const LoginPage({super.key});
+
+  @override
+  State<LoginPage> createState() => _LoginPageState();
+}
+
+class _LoginPageState extends State<LoginPage> {
+  final email = TextEditingController();
+  final password = TextEditingController();
+  bool loading = false;
+  bool obscure = true;
+  String? error;
+
+  Future<void> signIn() async {
+    if (email.text.trim().isEmpty || password.text.isEmpty) {
+      setState(() => error = 'Email dan password wajib diisi.');
+      return;
+    }
+    setState(() { loading = true; error = null; });
+    try {
+      await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: email.text.trim(),
+        password: password.text,
+      );
+    } on FirebaseAuthException catch (e) {
+      setState(() => error = switch (e.code) {
+        'invalid-credential' || 'wrong-password' || 'user-not-found' =>
+          'Email atau password tidak sesuai.',
+        'too-many-requests' => 'Terlalu banyak percobaan. Coba lagi nanti.',
+        'network-request-failed' => 'Koneksi internet bermasalah.',
+        _ => e.message ?? 'Login gagal. Periksa kembali data akun.',
+      });
+    } catch (_) {
+      setState(() => error = 'Login belum berhasil. Coba lagi.');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    email.dispose();
+    password.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.all(28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Icon(Icons.account_balance_wallet_outlined, size: 54, color: teal),
+                  const SizedBox(height: 16),
+                  const Text('GAJI QUDWAH', textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: navy)),
+                  const SizedBox(height: 6),
+                  const Text('Masuk menggunakan akun yang telah didaftarkan',
+                    textAlign: TextAlign.center),
+                  const SizedBox(height: 24),
+                  TextField(controller: email, keyboardType: TextInputType.emailAddress,
+                    autofillHints: const [AutofillHints.username],
+                    decoration: const InputDecoration(labelText: 'Email', prefixIcon: Icon(Icons.email_outlined))),
+                  const SizedBox(height: 12),
+                  TextField(controller: password, obscureText: obscure,
+                    autofillHints: const [AutofillHints.password],
+                    onSubmitted: (_) => loading ? null : signIn(),
+                    decoration: InputDecoration(labelText: 'Password',
+                      prefixIcon: const Icon(Icons.lock_outline),
+                      suffixIcon: IconButton(
+                        onPressed: () => setState(() => obscure = !obscure),
+                        icon: Icon(obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined))),
+                  ),
+                  if (error != null) ...[
+                    const SizedBox(height: 12),
+                    Text(error!, style: const TextStyle(color: Colors.red)),
+                  ],
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    onPressed: loading ? null : signIn,
+                    child: loading
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Text('Masuk'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
   );
 }
 
@@ -58,7 +179,7 @@ class _DashboardPageState extends State<DashboardPage> {
     return Scaffold(
       appBar: AppBar(backgroundColor: Colors.white, surfaceTintColor: Colors.transparent,
         title: const Text('GAJI QUDWAH', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1)),
-        actions: [const CircleAvatar(backgroundColor: Color(0xFFE5F3F1), child: Icon(Icons.person_outline,color:teal)),const SizedBox(width:12)]),
+        actions: [IconButton(tooltip:'Keluar',onPressed:() async { await FirebaseAuth.instance.signOut(); },icon:const Icon(Icons.logout)),const SizedBox(width:8)]),
       drawer: wide ? null : Drawer(child: navigation()),
       body: Row(children:[if(wide) SizedBox(width:245,child:navigation()),Expanded(child: pageContent())]),
     );
