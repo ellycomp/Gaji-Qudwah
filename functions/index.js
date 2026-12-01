@@ -71,6 +71,7 @@ function apiError(res, err) {
   if (err.message === "USER_NOT_ACTIVE") return send(res,403,{ok:false,error:err.message,message:"Akun belum aktif atau belum terdaftar."});
   if (err.message === "INVALID_ROLE") return send(res,403,{ok:false,error:err.message,message:"Peran akun belum valid."});
   if (err.message === "FORBIDDEN") return send(res,403,{ok:false,error:err.message,message:"Anda tidak memiliki izin untuk tindakan ini."});
+  if (err.message === "DIRECTOR_ONLY") return send(res,403,{ok:false,error:err.message,message:"Hanya Direktur yang dapat menyetujui pendaftaran."});
   if (err.message === "GOOGLE_SHEET_NOT_CONFIGURED") return send(res,503,{ok:false,error:err.message,message:"ID Google Sheets belum dikonfigurasi."});
   if (err.code === 400 || err.code === 404) return send(res,503,{ok:false,error:"SHEET_TAB_NOT_READY",message:"Tab atau rentang Google Sheets belum tersedia. Periksa nama tab dan baris judul."});
   console.error("Gaji Qudwah API error",err);
@@ -89,7 +90,68 @@ exports.api = onRequest({ region:"asia-southeast2", cors:false }, async (req,res
 
   try {
     const clients = await googleClients();
+
+    // Pendaftaran mandiri: akun baru hanya masuk antrean, belum memperoleh hak akses.
+    if (req.path === "/register" && req.method === "POST") {
+      const body = req.body || {};
+      const name = clean(body.name);
+      const requestedRole = clean(body.requestedRole).toUpperCase();
+      if (!name || ![ROLE.BENDAHARA, ROLE.KARYAWAN].includes(requestedRole)) {
+        return send(res,400,{ok:false,error:"VALIDATION_ERROR",message:"Nama dan pilihan Bendahara/Pegawai wajib diisi."});
+      }
+      const existing = await readRows(clients,"PENDAFTARAN!A2:G");
+      if (existing.some(r => r[0] === user.uid && String(r[5]||"").toUpperCase() !== "DITOLAK")) {
+        return send(res,409,{ok:false,error:"REGISTRATION_EXISTS",message:"Pendaftaran akun ini sudah tercatat."});
+      }
+      await appendRow(clients,"PENDAFTARAN!A:G",[
+        user.uid,user.email||"",name,requestedRole,new Date().toISOString(),"MENUNGGU",""
+      ]);
+      return send(res,201,{ok:true,status:"MENUNGGU",message:"Pendaftaran diterima dan menunggu persetujuan Direktur."});
+    }
+
+    if (req.path === "/registration-status" && req.method === "GET") {
+      const users = await readRows(clients,"USERS!A2:F");
+      const active = users.find(r => r[0] === user.uid && String(r[5]||"").toUpperCase()==="YA");
+      if (active) return send(res,200,{ok:true,status:"DISETUJUI"});
+      const pending = await readRows(clients,"PENDAFTARAN!A2:G");
+      const row = [...pending].reverse().find(r => r[0] === user.uid);
+      return send(res,200,{ok:true,status:row ? String(row[5]||"MENUNGGU").toUpperCase() : "BELUM_MENDAFTAR"});
+    }
+
     const access = await resolveAccess(user,clients);
+
+    if (req.path === "/admin/registrations" && req.method === "GET") {
+      if (access.role !== ROLE.DIREKTUR) throw new Error("DIRECTOR_ONLY");
+      const rows = await readRows(clients,"PENDAFTARAN!A1:G");
+      return send(res,200,{ok:true,registrations:rows.slice(1).filter(r=>r[0]&&String(r[5]||"").toUpperCase()==="MENUNGGU").map(r=>({
+        uid:r[0],email:r[1]||"",name:r[2]||"",requestedRole:r[3]||"",date:r[4]||"",status:r[5]||"",note:r[6]||""
+      }))});
+    }
+
+    if (req.path === "/admin/registrations" && req.method === "PATCH") {
+      if (access.role !== ROLE.DIREKTUR) throw new Error("DIRECTOR_ONLY");
+      const body=req.body||{}, uid=clean(body.uid), decision=clean(body.decision).toUpperCase();
+      if (!uid || !["DISETUJUI","DITOLAK"].includes(decision)) {
+        return send(res,400,{ok:false,error:"VALIDATION_ERROR",message:"UID dan keputusan DISETUJUI/DITOLAK wajib diisi."});
+      }
+      const rows=await readRows(clients,"PENDAFTARAN!A2:G");
+      const index=rows.findIndex(r=>r[0]===uid && String(r[5]||"").toUpperCase()==="MENUNGGU");
+      if(index<0) return send(res,404,{ok:false,error:"REGISTRATION_NOT_FOUND",message:"Pendaftaran menunggu tidak ditemukan."});
+      const row=rows[index], note=clean(body.note);
+      if(decision==="DISETUJUI"){
+        const users=await readRows(clients,"USERS!A2:F");
+        if(!users.some(r=>r[0]===uid)){
+          const employeeId=row[3]==="KARYAWAN" ? "PGW-"+randomUUID().replace(/-/g,"").slice(0,12).toUpperCase() : "";
+          await appendRow(clients,"USERS!A:F",[uid,row[1]||"",row[2]||"",row[3]||"",employeeId,"YA"]);
+          if(employeeId) await appendRow(clients,"PEGAWAI!A:H",[employeeId,row[2]||"","",row[1]||"","","AKTIF","",""]);
+        }
+      }
+      await clients.sheets.spreadsheets.values.update({
+        spreadsheetId:clients.spreadsheetId,range:`PENDAFTARAN!F${index+2}:G${index+2}`,
+        valueInputOption:"USER_ENTERED",requestBody:{values:[[decision,note]]}
+      });
+      return send(res,200,{ok:true,status:decision});
+    }
 
     if (req.path === "/me" && req.method === "GET") {
       return send(res,200,{ok:true,user:{uid:access.uid,email:access.email,name:access.name,role:access.role,employeeId:access.employeeId}});
