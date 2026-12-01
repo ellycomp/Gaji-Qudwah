@@ -45,10 +45,16 @@ function jsonResponse(data) {
   return ContentService.createTextOutput(JSON.stringify(data)).setMimeType(ContentService.MimeType.JSON);
 }
 function route_(p) {
+  const action = String(p.action || "");
+  // QR slip verification is intentionally public; return only the verification record.
+  if (action === "getSlipVerification") {
+    const code = String(p.code || "").trim().toUpperCase();
+    if (!/^[A-Z0-9-]{8,40}$/.test(code)) return {ok:true,data:null};
+    return {ok:true,data:findBy_("VERIFIKASI_SLIP","verificationCode",code)};
+  }
   const user = verifyFirebaseToken_(String(p.token || ""));
   if (!user) throw new Error("Token Firebase tidak valid atau kedaluwarsa.");
   const email = String(user.email || "").toLowerCase();
-  const action = String(p.action || "");
   const admin = isAdmin_(email);
   if (action === "cekAkses") {
     const staff = findBy_("AKSES_PEGAWAI","email",email);
@@ -74,7 +80,6 @@ function route_(p) {
     case "createPayroll": return {ok:true,data:savePayroll_(parse_(p.data),false)};
     case "updatePayroll": return {ok:true,data:savePayroll_(parse_(p.data),true)};
     case "deletePayroll": return {ok:true,data:deletePayroll_(String(p.id||""),String(p.verificationCode||""))};
-    case "getSlipVerification": return {ok:true,data:findBy_("VERIFIKASI_SLIP","verificationCode",String(p.code||"").toUpperCase())};
     case "syncSlipVerification": return {ok:true,data:syncVerification_(parse_(p.data))};
     case "createEmployee": return {ok:true,data:saveEmployee_(parse_(p.data),false,email)};
     case "updateEmployee": return {ok:true,data:saveEmployee_(parse_(p.data),true,email)};
