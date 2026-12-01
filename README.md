@@ -2,50 +2,40 @@
 
 Aplikasi penggajian internal SIT Qudwah untuk website, Android, dan iOS.
 
-## Arsitektur yang dipilih
-- **GitHub**: repositori kode sumber dan alur build/deploy.
+## Arsitektur
+- **GitHub**: repositori kode sumber dan workflow build.
 - **Flutter**: satu basis kode untuk web, Android, dan iOS.
-- **Website**: GitHub Pages untuk frontend statis.
-- **Backend/API**: Cloudflare Workers (paket gratis, mengikuti batas kuota).
-- **Database**: Google Sheets melalui Google Sheets API.
-- **Dokumen**: Google Drive melalui Google Drive API.
-- **Akun penyimpanan**: arsipadm.qudwah@gmail.com.
+- **Firebase Authentication**: identitas dan login pengguna.
+- **Firebase Cloud Functions**: backend aman sebagai penghubung aplikasi ke Google APIs.
+- **Google Sheets**: database awal.
+- **Google Drive**: dokumen, slip gaji, laporan, dan backup.
+- **Akun pemilik data**: arsipadm.qudwah@gmail.com.
 
-## Prinsip penting
-Aplikasi tidak menggunakan Google Apps Script. Frontend tidak boleh mengakses Google Sheets/Drive dengan kredensial rahasia secara langsung. Semua permintaan data harus melewati backend API di Cloudflare Workers.
+Aplikasi tidak menggunakan Google Apps Script dan tidak menggunakan Cloudflare Workers.
 
-Kredensial Google disimpan sebagai secret di lingkungan backend, bukan di repository GitHub atau aplikasi Flutter. Spreadsheet dan folder Drive dibagikan secara terbatas kepada identitas layanan backend yang digunakan.
+## Peringatan biaya Firebase
+Cloud Functions memerlukan paket **Blaze** (akun Cloud Billing tertaut) untuk deployment. Paket Blaze tetap memiliki kuota tanpa biaya untuk penggunaan tertentu, tetapi bukan jaminan biaya Rp0: penggunaan yang melewati kuota, penyimpanan image/container, build, atau layanan terkait dapat menimbulkan tagihan. Jangan aktifkan billing sebelum pemilik proyek memahami dan menyetujui risikonya. Lihat [Firebase pricing plans](https://firebase.google.com/docs/projects/billing/firebase-pricing-plans) dan [Cloud Functions FAQ](https://firebase.google.com/docs/functions/faq-and-troubleshooting).
+
+## Koneksi Google
+Backend memakai identitas service account runtime Firebase/Google Cloud untuk mengakses Sheets dan Drive API. Bagikan hanya spreadsheet database dan folder aplikasi kepada email service account dengan izin minimum yang diperlukan. Jangan membagikan seluruh Drive atau akun Google pemilik.
+
+Konfigurasi server yang diperlukan:
+- `GAJI_SHEET_ID`: ID spreadsheet database.
+- `GAJI_DRIVE_FOLDER_ID`: ID folder induk dokumen.
+- `APP_ORIGIN`: origin website yang diizinkan oleh CORS.
+
+Jangan pernah menyimpan service-account JSON, private key, token, atau password di GitHub atau aplikasi Flutter. Gunakan konfigurasi/secret server yang aman.
 
 ## Struktur data yang direncanakan
 USERS, PEGAWAI, JABATAN, GAJI_POKOK, KOMPONEN_GAJI, ABSENSI, PENGGAJIAN, DETAIL_GAJI, RIWAYAT_AKTIVITAS, PENGATURAN.
 
 ## Keamanan wajib
-- Jangan pernah menyimpan password, private key, token, atau kredensial Google di GitHub.
-- Jangan memberikan akses langsung spreadsheet kepada seluruh pegawai.
-- Backend wajib memeriksa identitas dan peran pengguna pada setiap permintaan.
+- Semua endpoint data harus memverifikasi Firebase ID token.
+- Backend harus mengambil peran pengguna dari sumber tepercaya, bukan dari data yang dikirim frontend.
 - Pegawai hanya boleh membaca profil, slip, dan riwayat gajinya sendiri.
-- Direktur dan bendahara mendapat hak akses sesuai kewenangannya.
-- Terapkan pencatatan aktivitas dan backup berkala.
-- Jangan memproses pembayaran atau menerbitkan slip final sebelum rumus penggajian disepakati dan diuji.
+- Direktur dan bendahara mendapat hak akses sesuai kewenangan.
+- Terapkan audit log, backup, validasi input, dan proteksi terhadap akses lintas pegawai.
+- Jangan gunakan data gaji nyata sebelum autentikasi, otorisasi, dan pengujian selesai.
 
-## Tahapan pembangunan
-1. Menetapkan skema Google Sheets dan folder Google Drive.
-2. Menyiapkan backend Cloudflare Workers dan koneksi Google APIs.
-3. Membuat autentikasi dan pembatasan hak akses.
-4. Membuat dashboard administrator dan modul pegawai.
-5. Membuat perhitungan gaji, slip PDF, dan laporan.
-6. Menyiapkan build web, Android, dan iOS.
-
-## Status
-Repository masih dalam tahap fondasi. Belum ada aplikasi produksi atau koneksi database aktif. Jangan memasukkan data gaji nyata sampai autentikasi, otorisasi, dan pengujian keamanan selesai.
-
-
-## Struktur kode saat ini
-- `lib/main.dart`: kerangka antarmuka dashboard Flutter responsif.
-- `pubspec.yaml`: konfigurasi proyek Flutter.
-- `backend/worker.js`: kerangka Cloudflare Worker; hanya endpoint health aktif.
-- `backend/wrangler.toml`: konfigurasi Worker.
-- `.github/workflows/flutter-web.yml`: memeriksa dan membangun Flutter Web setiap ada push ke `main`; hasil build tersedia sebagai artifact GitHub Actions.
-
-## Catatan tahap awal
-Dashboard saat ini memakai data contoh berupa tanda "—". Modul pegawai, penggajian, slip, login, dan koneksi Google belum aktif. Endpoint API selain health sengaja mengembalikan 501 sampai autentikasi dan otorisasi aman tersedia. Jangan masukkan data pribadi atau data gaji nyata pada tahap ini.
+## Status saat ini
+Kerangka Flutter dan backend Firebase sudah disiapkan. Endpoint backend baru menyediakan pemeriksaan kesehatan dan validasi token; akses data penggajian sengaja belum diaktifkan. Spreadsheet dan folder Drive belum tersambung. Jangan masukkan data sensitif pada tahap ini.
