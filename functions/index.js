@@ -78,7 +78,7 @@ function apiError(res, err) {
   return send(res,500,{ok:false,error:"BACKEND_ERROR",message:"Terjadi kesalahan pada server."});
 }
 
-exports.api = onRequest({ region:"asia-southeast2", cors:false }, async (req,res) => {
+exports.api = onRequest({ region:"asia-southeast2", cors:false, serviceAccount:"gaji-qudwah-server@aplikasi-gaji-556f3.iam.gserviceaccount.com" }, async (req,res) => {
   setCors(req,res);
   if (req.method === "OPTIONS") return res.status(204).send("");
   if (req.path === "/health" && req.method === "GET") {
