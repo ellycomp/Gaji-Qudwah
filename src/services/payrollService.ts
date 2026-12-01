@@ -11,8 +11,6 @@ import {
   EmployeeRole,
   EmploymentStatus,
   generateVerificationCode,
-  getInitialSampleEmployees,
-  getInitialSampleRecords,
   PayrollRecord,
   SchoolSettings,
   SlipStatus,
@@ -236,54 +234,6 @@ function buildValidatedPayrollFields(
     status: payload.status,
     verificationCode,
     driveLink: sanitizeDriveLink(payload.driveLink),
-  };
-}
-
-function buildSlipVerificationPayload(params: {
-  verificationCode: string;
-  slipId: string;
-  employeeName: string;
-  role: EmployeeRole;
-  employmentStatus: EmploymentStatus;
-  periodMonth: string;
-  dateLabel: string;
-  totalPay: number;
-  status: SlipStatus;
-  driveLink?: string;
-  settings: SchoolSettings;
-}) {
-  const sigUrl = (params.settings.treasurerSignatureUrl ?? '').slice(
-    0,
-    BLUEPRINT_LIMITS.SIGNATURE_URL_MAX
-  );
-  return {
-    verificationCode: params.verificationCode,
-    slipId: params.slipId,
-    employeeName: sanitizeString(params.employeeName, BLUEPRINT_LIMITS.EMPLOYEE_NAME_MAX, 'Pegawai Sekolah'),
-    role: params.role,
-    employmentStatus: params.employmentStatus,
-    periodMonth: sanitizePeriodMonth(params.periodMonth),
-    dateLabel: sanitizeString(params.dateLabel, BLUEPRINT_LIMITS.DATE_LABEL_MAX, 'Hari Ini'),
-    totalPay: clampNumber(params.totalPay, 0, BLUEPRINT_LIMITS.MAX_TOTAL),
-    status: params.status,
-    schoolName: sanitizeString(
-      params.settings.schoolName || DEFAULT_SETTINGS.schoolName,
-      BLUEPRINT_LIMITS.SCHOOL_NAME_MAX,
-      DEFAULT_SETTINGS.schoolName
-    ),
-    foundationTreasurerName: sanitizeString(
-      params.settings.foundationTreasurerName || DEFAULT_SETTINGS.foundationTreasurerName,
-      BLUEPRINT_LIMITS.FOUNDATION_TREASURER_NAME_MAX,
-      DEFAULT_SETTINGS.foundationTreasurerName
-    ),
-    foundationTreasurerNiy: sanitizeString(
-      params.settings.foundationTreasurerNiy || DEFAULT_SETTINGS.foundationTreasurerNiy,
-      BLUEPRINT_LIMITS.NIY_MAX,
-      DEFAULT_SETTINGS.foundationTreasurerNiy
-    ),
-    driveLink: sanitizeDriveLink(params.driveLink),
-    hasManualSignature: sigUrl.length > 0,
-    treasurerSignatureUrl: sigUrl,
   };
 }
 
