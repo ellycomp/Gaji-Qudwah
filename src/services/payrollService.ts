@@ -86,6 +86,22 @@ function sanitizeOptionalEmail(raw?: string | null): string {
   return normalized;
 }
 
+const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxpsEcpoymYe4N8QTO6ASXIHWEs7Eu-40vi4es2OfNEjzbac9aQtoQEEDEZ7OQwYxsr/exec";
+
+async function callAppsScript(action: string, token: string, extra: Record<string, unknown> = {}) {
+  const response = await fetch(APPS_SCRIPT_URL, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({ action, token, ...extra }),
+  });
+  if (!response.ok) throw new Error(`Apps Script gagal (HTTP ${response.status}).`);
+  const result = await response.json();
+  if (!result || result.ok !== true) {
+    throw new Error(result?.message || "Respons Apps Script tidak valid.");
+  }
+  return result;
+}
+
 export async function verifyUserAccess(user: User): Promise<{
   authorized: boolean;
   accessRole?: AccessRole;
@@ -95,56 +111,45 @@ export async function verifyUserAccess(user: User): Promise<{
 }> {
   const email = normalizeEmail(user.email);
   if (!email || !BLUEPRINT_LIMITS.EMAIL_PATTERN.test(email)) {
-    return {
-      authorized: false,
-      email,
-      reason: 'Akun Google Anda tidak memiliki alamat email yang valid.',
-    };
+    return { authorized: false, email, reason: "Akun Google Anda tidak memiliki alamat email yang valid." };
   }
   if (!user.emailVerified) {
+    return { authorized: false, email, reason: "Email akun Google Anda belum terverifikasi." };
+  }
+
+  try {
+    const token = await user.getIdToken();
+    const result = await callAppsScript("cekAkses", token);
+    if (!result.allowed) {
+      return {
+        authorized: false,
+        email,
+        reason: result.message || `Akses ditolak: Email ${email} belum terdaftar.`,
+      };
+    }
+    const isAdmin = result.userType === "ADMIN";
+    return {
+      authorized: true,
+      accessRole: isAdmin ? "admin" : "member",
+      email,
+      ...(!isAdmin ? {
+        staffProfile: {
+          id: String(result.employeeId || ""),
+          email,
+          employeeId: String(result.employeeId || ""),
+          fullName: String(result.fullName || ""),
+          role: result.role === "Karyawan" ? "Karyawan" : "Guru",
+          addedByEmail: "",
+        },
+      } : {}),
+    };
+  } catch (error) {
     return {
       authorized: false,
       email,
-      reason: 'Email akun Google Anda belum terverifikasi.',
+      reason: error instanceof Error ? error.message : "Tidak dapat menghubungi server akses Gaji Qudwah.",
     };
   }
-  if (email === BOOTSTRAP_ADMIN_EMAIL) {
-    return { authorized: true, accessRole: 'admin', email };
-  }
-
-  const adminRef = doc(db, ADMINS_COLLECTION, email);
-  try {
-    const adminSnap = await getDoc(adminRef);
-    if (adminSnap.exists()) {
-      return { authorized: true, accessRole: 'admin', email };
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, `${ADMINS_COLLECTION}/${email}`);
-  }
-
-  const staffRef = doc(db, STAFF_ACCESS_COLLECTION, email);
-  try {
-    const staffSnap = await getDoc(staffRef);
-    if (staffSnap.exists()) {
-      return {
-        authorized: true,
-        accessRole: 'member',
-        email,
-        staffProfile: {
-          id: staffSnap.id,
-          ...(staffSnap.data() as Omit<StaffAccessRecord, 'id'>),
-        },
-      };
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, `${STAFF_ACCESS_COLLECTION}/${email}`);
-  }
-
-  return {
-    authorized: false,
-    email,
-    reason: `Akses ditolak: Email ${email} belum terdaftar sebagai Admin maupun Guru/Karyawan di sistem sekolah.`,
-  };
 }
 
 export interface PayrollInputPayload {
