@@ -95,7 +95,14 @@ function callAppsScript(action: string, token: string, extra: Record<string, unk
       action,
       token,
       ...Object.fromEntries(
-        Object.entries(extra).map(([key, value]) => [key, String(value)])
+        Object.entries(extra).map(([key, value]) => [
+          key,
+          value === null || value === undefined
+            ? ''
+            : typeof value === 'object'
+              ? JSON.stringify(value)
+              : String(value),
+        ])
       ),
       callback: callbackName,
     });
@@ -308,6 +315,11 @@ function toMillis(val: unknown): number {
   if (val && typeof val === 'object' && 'seconds' in val) {
     return Number((val as { seconds: number }).seconds) * 1000;
   }
+  if (typeof val === 'string' || typeof val === 'number') {
+    const parsed = new Date(val).getTime();
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  if (val instanceof Date) return val.getTime();
   return 0;
 }
 
