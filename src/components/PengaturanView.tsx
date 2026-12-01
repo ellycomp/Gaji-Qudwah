@@ -1,27 +1,53 @@
 import React, { useEffect, useState } from 'react';
-import { Check, LogOut, School, SlidersHorizontal } from 'lucide-react';
+import {
+  Check,
+  Edit3,
+  LogOut,
+  School,
+  ShieldCheck,
+  ShieldPlus,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react';
 import { SCHOOL_LOGO_DATA_URL } from '../assets/schoolLogo';
 import {
+  AdminUser,
   BLUEPRINT_LIMITS,
+  BOOTSTRAP_ADMIN_EMAIL,
+  DEFAULT_SETTINGS,
   formatNumberInput,
   parseNumericInput,
   SchoolSettings,
 } from '../types/payroll';
+import { normalizeEmail } from '../services/payrollService';
 
 interface PengaturanViewProps {
   settings: SchoolSettings;
+  admins: AdminUser[];
   userEmail?: string | null;
   onSaveTariffs: (rateMengajar: number, rateRapat: number) => Promise<void>;
-  onSaveSchoolProfile: (schoolName: string, treasurerName: string) => Promise<void>;
+  onSaveSchoolProfile: (
+    schoolName: string,
+    treasurerName: string,
+    foundationTreasurerName: string,
+    foundationTreasurerNiy: string
+  ) => Promise<void>;
+  onAddAdmin: () => void;
+  onEditAdmin: (admin: AdminUser) => void;
+  onDeleteAdmin: (adminEmail: string) => Promise<void>;
   onSignOut: () => Promise<void>;
   onNotify: (message: string) => void;
 }
 
 export const PengaturanView: React.FC<PengaturanViewProps> = ({
   settings,
+  admins,
   userEmail,
   onSaveTariffs,
   onSaveSchoolProfile,
+  onAddAdmin,
+  onEditAdmin,
+  onDeleteAdmin,
   onSignOut,
   onNotify,
 }) => {
@@ -33,14 +59,32 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
   );
   const [schoolName, setSchoolName] = useState(settings.schoolName);
   const [treasurerName, setTreasurerName] = useState(settings.treasurerName);
+  const [foundationTreasurerName, setFoundationTreasurerName] = useState(
+    settings.foundationTreasurerName || DEFAULT_SETTINGS.foundationTreasurerName
+  );
+  const [foundationTreasurerNiy, setFoundationTreasurerNiy] = useState(
+    settings.foundationTreasurerNiy || DEFAULT_SETTINGS.foundationTreasurerNiy
+  );
   const [savingTariff, setSavingTariff] = useState(false);
   const [savingSchool, setSavingSchool] = useState(false);
+  const [confirmDeleteEmail, setConfirmDeleteEmail] = useState<string | null>(
+    null
+  );
+  const [busyAdminEmail, setBusyAdminEmail] = useState<string | null>(null);
+
+  const normalizedCurrentEmail = normalizeEmail(userEmail);
 
   useEffect(() => {
     setRateMengajarText(formatNumberInput(settings.rateMengajar));
     setRateRapatText(formatNumberInput(settings.rateRapat));
     setSchoolName(settings.schoolName);
     setTreasurerName(settings.treasurerName);
+    setFoundationTreasurerName(
+      settings.foundationTreasurerName || DEFAULT_SETTINGS.foundationTreasurerName
+    );
+    setFoundationTreasurerNiy(
+      settings.foundationTreasurerNiy || DEFAULT_SETTINGS.foundationTreasurerNiy
+    );
   }, [settings]);
 
   const handleTariffSubmit = async (e: React.FormEvent) => {
@@ -66,10 +110,30 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
     e.preventDefault();
     setSavingSchool(true);
     try {
-      await onSaveSchoolProfile(schoolName, treasurerName);
-      onNotify('Data sekolah berhasil disimpan');
+      await onSaveSchoolProfile(
+        schoolName,
+        treasurerName,
+        foundationTreasurerName,
+        foundationTreasurerNiy
+      );
+      onNotify('Data sekolah & penanda tangan berhasil disimpan');
     } finally {
       setSavingSchool(false);
+    }
+  };
+
+  const handleDeleteAdmin = async (email: string) => {
+    setBusyAdminEmail(email);
+    try {
+      await onDeleteAdmin(email);
+      setConfirmDeleteEmail(null);
+      onNotify(`Akses admin ${email} dihapus`);
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Gagal menghapus admin.'
+      );
+    } finally {
+      setBusyAdminEmail(null);
     }
   };
 
@@ -77,98 +141,213 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
     <div className="flex flex-col gap-5 screen-enter">
       <div>
         <h2 className="text-lg font-semibold text-[#0B1C30]">
-          Pengaturan Tarif &amp; Sekolah
+          Pengaturan Tarif, Sekolah &amp; Admin
         </h2>
         <p className="text-xs text-[#404752]">
-          Konfigurasi tarif honorarium &amp; profil resmi untuk kop slip gaji PDF
+          Konfigurasi tarif honorarium, profil sekolah PDF, dan daftar admin terdaftar
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Tarif Honor Standar */}
-        <form
-          onSubmit={handleTariffSubmit}
-          className="lg:col-span-6 bg-white rounded-2xl p-5 shadow-[0_2px_12px_rgba(11,28,48,0.06)] flex flex-col gap-4"
-        >
-          <div className="flex items-center gap-2.5">
-            <SlidersHorizontal className="w-5 h-5 text-[#005EA4] shrink-0" />
-            <h3 className="text-base font-semibold text-[#0B1C30]">
-              Tarif Honor per Jam
-            </h3>
-          </div>
-
-          <label className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-[#404752]">
-              Tarif Honor Mengajar per Jam
-            </span>
-            <div className="relative flex items-center">
-              <span className="text-sm font-semibold text-[#707783] absolute left-3.5 pointer-events-none">
-                Rp
-              </span>
-              <input
-                type="text"
-                inputMode="numeric"
-                value={rateMengajarText}
-                onChange={(e) =>
-                  setRateMengajarText(
-                    formatNumberInput(
-                      Math.min(
-                        parseNumericInput(e.target.value),
-                        BLUEPRINT_LIMITS.MAX_RATE
-                      )
-                    )
-                  )
-                }
-                className="w-full min-h-[48px] pl-10 pr-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0B1C30] tabular-nums focus:border-[#005EA4] focus:ring-1 focus:ring-[#005EA4] focus:outline-none"
-              />
-            </div>
-            <span className="text-xs text-[#404752]">
-              Diterapkan otomatis untuk perhitungan Guru
-            </span>
-          </label>
-
-          <label className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-[#404752]">
-              Tarif Honor Rapat per Jam
-            </span>
-            <div className="relative flex items-center">
-              <span className="text-sm font-semibold text-[#707783] absolute left-3.5 pointer-events-none">
-                Rp
-              </span>
-              <input
-                type="text"
-                inputMode="numeric"
-                value={rateRapatText}
-                onChange={(e) =>
-                  setRateRapatText(
-                    formatNumberInput(
-                      Math.min(
-                        parseNumericInput(e.target.value),
-                        BLUEPRINT_LIMITS.MAX_RATE
-                      )
-                    )
-                  )
-                }
-                className="w-full min-h-[48px] pl-10 pr-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0B1C30] tabular-nums focus:border-[#005EA4] focus:ring-1 focus:ring-[#005EA4] focus:outline-none"
-              />
-            </div>
-            <span className="text-xs text-[#404752]">
-              Wajib untuk Guru dan Karyawan
-            </span>
-          </label>
-
-          <button
-            type="submit"
-            disabled={savingTariff}
-            className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-xl bg-[#005EA4] text-white text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] disabled:opacity-60 transition-transform cursor-pointer whitespace-nowrap"
+        {/* Left column: Tarif + Admin Access Management */}
+        <div className="lg:col-span-6 flex flex-col gap-5">
+          {/* Tarif Honor Standar */}
+          <form
+            onSubmit={handleTariffSubmit}
+            className="bg-white rounded-2xl p-5 shadow-[0_2px_12px_rgba(11,28,48,0.06)] flex flex-col gap-4"
           >
-            <Check className="w-4 h-4 shrink-0" />
-            <span>{savingTariff ? 'Menyimpan...' : 'Simpan Tarif'}</span>
-          </button>
-        </form>
+            <div className="flex items-center gap-2.5">
+              <SlidersHorizontal className="w-5 h-5 text-[#005EA4] shrink-0" />
+              <h3 className="text-base font-semibold text-[#0B1C30]">
+                Tarif Honor per Jam
+              </h3>
+            </div>
 
-        {/* Data Sekolah & Akun */}
-        <div className="lg:col-span-6 flex flex-col gap-4">
+            <label className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-[#404752]">
+                Tarif Honor Mengajar per Jam
+              </span>
+              <div className="relative flex items-center">
+                <span className="text-sm font-semibold text-[#707783] absolute left-3.5 pointer-events-none">
+                  Rp
+                </span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={rateMengajarText}
+                  onChange={(e) =>
+                    setRateMengajarText(
+                      formatNumberInput(
+                        Math.min(
+                          parseNumericInput(e.target.value),
+                          BLUEPRINT_LIMITS.MAX_RATE
+                        )
+                      )
+                    )
+                  }
+                  className="w-full min-h-[48px] pl-10 pr-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0B1C30] tabular-nums focus:border-[#005EA4] focus:ring-1 focus:ring-[#005EA4] focus:outline-none"
+                />
+              </div>
+              <span className="text-xs text-[#404752]">
+                Diterapkan otomatis untuk perhitungan Guru
+              </span>
+            </label>
+
+            <label className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-[#404752]">
+                Tarif Honor Rapat per Jam
+              </span>
+              <div className="relative flex items-center">
+                <span className="text-sm font-semibold text-[#707783] absolute left-3.5 pointer-events-none">
+                  Rp
+                </span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={rateRapatText}
+                  onChange={(e) =>
+                    setRateRapatText(
+                      formatNumberInput(
+                        Math.min(
+                          parseNumericInput(e.target.value),
+                          BLUEPRINT_LIMITS.MAX_RATE
+                        )
+                      )
+                    )
+                  }
+                  className="w-full min-h-[48px] pl-10 pr-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0B1C30] tabular-nums focus:border-[#005EA4] focus:ring-1 focus:ring-[#005EA4] focus:outline-none"
+                />
+              </div>
+              <span className="text-xs text-[#404752]">
+                Wajib untuk Guru dan Karyawan
+              </span>
+            </label>
+
+            <button
+              type="submit"
+              disabled={savingTariff}
+              className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-xl bg-[#005EA4] text-white text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] disabled:opacity-60 transition-transform cursor-pointer whitespace-nowrap"
+            >
+              <Check className="w-4 h-4 shrink-0" />
+              <span>{savingTariff ? 'Menyimpan...' : 'Simpan Tarif'}</span>
+            </button>
+          </form>
+
+          {/* Daftar Admin Terdaftar (Hanya Admin Bisa Login) */}
+          <section
+            aria-label="Daftar Admin Terdaftar"
+            className="bg-white rounded-2xl p-5 shadow-[0_2px_12px_rgba(11,28,48,0.06)] flex flex-col gap-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <ShieldCheck className="w-5 h-5 text-[#006E1C] shrink-0" />
+                <div className="min-w-0">
+                  <h3 className="text-base font-semibold text-[#0B1C30] truncate">
+                    Admin Terdaftar (Akses Login)
+                  </h3>
+                  <p className="text-xs text-[#404752]">
+                    Hanya email di daftar ini yang diizinkan masuk aplikasi
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={onAddAdmin}
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#005EA4] text-white text-xs font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] transition-transform cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <ShieldPlus className="w-4 h-4 shrink-0" />
+                <span>Tambah Admin</span>
+              </button>
+            </div>
+
+            <div className="flex flex-col divide-y divide-[#E2E8F0]">
+              {admins.length === 0 ? (
+                <p className="text-xs text-[#404752] py-2">
+                  Admin utama ({BOOTSTRAP_ADMIN_EMAIL}) aktif secara default. Klik Tambah Admin untuk mendaftarkan email admin lain.
+                </p>
+              ) : (
+                admins.map((admin) => {
+                  const isBootstrap = admin.email === BOOTSTRAP_ADMIN_EMAIL;
+                  const isSelf = admin.email === normalizedCurrentEmail;
+                  const canDelete = !isBootstrap && !isSelf;
+                  const isConfirming = confirmDeleteEmail === admin.email;
+
+                  return (
+                    <div
+                      key={admin.email}
+                      className="py-3 flex flex-col gap-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-[#0B1C30] truncate">
+                            {admin.fullName}
+                            {isSelf ? ' (Anda)' : ''}
+                          </p>
+                          <p className="text-xs text-[#404752] truncate">
+                            {admin.email} · {admin.roleLabel}
+                            {isBootstrap ? ' · Utama' : ''}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => onEditAdmin(admin)}
+                            aria-label={`Edit admin ${admin.fullName}`}
+                            className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-[#404752] hover:bg-[#EFF4FF] cursor-pointer"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setConfirmDeleteEmail(admin.email)
+                              }
+                              aria-label={`Hapus admin ${admin.fullName}`}
+                              className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-[#BA1A1A] hover:bg-[#FFDAD6]/60 cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {isConfirming && (
+                        <div className="p-2.5 rounded-xl bg-[#FFDAD6]/60 flex items-center justify-between gap-2">
+                          <span className="text-xs font-medium text-[#410002]">
+                            Cabut akses login {admin.email}?
+                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteEmail(null)}
+                              className="px-2.5 py-1 rounded-lg bg-white text-xs font-semibold text-[#0B1C30] cursor-pointer"
+                            >
+                              Batal
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyAdminEmail === admin.email}
+                              onClick={() => void handleDeleteAdmin(admin.email)}
+                              className="px-2.5 py-1 rounded-lg bg-[#BA1A1A] text-xs font-semibold text-white cursor-pointer"
+                            >
+                              Hapus
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </section>
+        </div>
+
+        {/* Right column: Data Sekolah & Akun */}
+        <div className="lg:col-span-6 flex flex-col gap-5">
           <form
             onSubmit={handleSchoolSubmit}
             className="bg-white rounded-2xl p-5 shadow-[0_2px_12px_rgba(11,28,48,0.06)] flex flex-col gap-4"
@@ -212,7 +391,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
 
             <label className="flex flex-col gap-1.5">
               <span className="text-xs font-medium text-[#404752]">
-                Nama Bendahara / Admin
+                Nama Admin / Operator
               </span>
               <input
                 type="text"
@@ -220,6 +399,32 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                 value={treasurerName}
                 onChange={(e) => setTreasurerName(e.target.value)}
                 className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0B1C30] focus:border-[#005EA4] focus:ring-1 focus:ring-[#005EA4] focus:outline-none"
+              />
+            </label>
+
+            <label className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-[#404752]">
+                Bendahara Yayasan (Penanda Tangan PDF)
+              </span>
+              <input
+                type="text"
+                maxLength={BLUEPRINT_LIMITS.FOUNDATION_TREASURER_NAME_MAX}
+                value={foundationTreasurerName}
+                onChange={(e) => setFoundationTreasurerName(e.target.value)}
+                className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0B1C30] focus:border-[#005EA4] focus:ring-1 focus:ring-[#005EA4] focus:outline-none"
+              />
+            </label>
+
+            <label className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-[#404752]">
+                NIY Bendahara Yayasan
+              </span>
+              <input
+                type="text"
+                maxLength={BLUEPRINT_LIMITS.NIY_MAX}
+                value={foundationTreasurerNiy}
+                onChange={(e) => setFoundationTreasurerNiy(e.target.value)}
+                className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0B1C30] tabular-nums focus:border-[#005EA4] focus:ring-1 focus:ring-[#005EA4] focus:outline-none"
               />
             </label>
 
@@ -244,7 +449,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
               </span>
             </div>
             <p className="text-sm text-[#404752] leading-relaxed">
-              GajiKu Sekolah membantu bendahara dan staf tata usaha menghitung gaji serta honorarium guru dan karyawan secara cepat, akurat, dan transparan.
+              GajiKu Sekolah membantu admin dan bendahara menghitung gaji guru serta karyawan secara cepat, akurat, dan transparan dengan akses terbatas khusus admin terdaftar.
             </p>
             <div className="pt-2 border-t border-[#E2E8F0] flex items-center justify-between gap-3">
               <span className="text-xs text-[#707783] truncate">

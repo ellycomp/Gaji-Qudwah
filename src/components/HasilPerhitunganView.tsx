@@ -13,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  DEFAULT_SETTINGS,
   formatPeriodMonthLong,
   formatRupiah,
   PayrollRecord,
@@ -346,6 +347,22 @@ export const HasilPerhitunganView: React.FC<HasilPerhitunganViewProps> = ({
                 <span className="text-xl font-bold text-[#006E1C] tabular-nums">
                   {formatRupiah(record.totalPay)}
                 </span>
+              </div>
+
+              <div className="pt-4 mt-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-[#404752]">
+                <span>Penanda Tangan Slip &amp; Rekap PDF</span>
+                <div className="sm:text-right">
+                  <p className="font-semibold text-[#0B1C30]">
+                    Bendahara Yayasan —{' '}
+                    {settings.foundationTreasurerName?.trim() ||
+                      DEFAULT_SETTINGS.foundationTreasurerName}
+                  </p>
+                  <p className="text-[#707783] tabular-nums">
+                    NIY.{' '}
+                    {settings.foundationTreasurerNiy?.trim() ||
+                      DEFAULT_SETTINGS.foundationTreasurerNiy}
+                  </p>
+                </div>
               </div>
             </div>
           )}

@@ -1,39 +1,59 @@
 import { useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
-import { Calculator, History, Home, Settings } from 'lucide-react';
+import { Calculator, History, Home, Settings, Users } from 'lucide-react';
 import { SCHOOL_LOGO_DATA_URL } from './assets/schoolLogo';
+import { AdminFormModal } from './components/AdminFormModal';
 import { BerandaView } from './components/BerandaView';
+import { EmployeeFormModal } from './components/EmployeeFormModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HasilPerhitunganView } from './components/HasilPerhitunganView';
 import { HitungGajiView } from './components/HitungGajiView';
 import { LoginScreen } from './components/LoginScreen';
+import { PegawaiView } from './components/PegawaiView';
 import { PengaturanView } from './components/PengaturanView';
 import { RiwayatView } from './components/RiwayatView';
 import { auth, googleProvider } from './lib/firebase';
 import {
+  addAdminUser,
+  AdminInputPayload,
+  createEmployeeRecipient,
   createPayrollRecord,
+  deleteAdminUser,
+  deleteEmployeeRecipient,
   deletePayrollRecord,
+  EmployeeInputPayload,
   ensureInitialSetup,
+  importEmployeesFromRecords,
   PayrollInputPayload,
+  subscribeToAdmins,
+  subscribeToEmployees,
   subscribeToPayrollRecords,
   subscribeToSettings,
+  updateAdminUser,
   updateDraftPayrollRecord,
+  updateEmployeeRecipient,
   updateSchoolProfile,
   updateTariffSettings,
+  verifyAdminAccess,
 } from './services/payrollService';
 import {
+  AdminUser,
   DEFAULT_SETTINGS,
+  EmployeeRecipient,
+  EmployeeRole,
   formatRupiah,
   getCurrentPeriodMonth,
   PayrollRecord,
   SchoolSettings,
 } from './types/payroll';
 
-type ActiveTab = 'beranda' | 'hitung' | 'riwayat' | 'pengaturan';
+type ActiveTab = 'beranda' | 'hitung' | 'pegawai' | 'riwayat' | 'pengaturan';
 
 function GajiKuApp() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [isVerifyingAdmin, setIsVerifyingAdmin] = useState(false);
+  const [isAuthorizedAdmin, setIsAuthorizedAdmin] = useState(false);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -41,43 +61,120 @@ function GajiKuApp() {
     ownerId: '',
     schoolName: DEFAULT_SETTINGS.schoolName,
     treasurerName: DEFAULT_SETTINGS.treasurerName,
+    foundationTreasurerName: DEFAULT_SETTINGS.foundationTreasurerName,
+    foundationTreasurerNiy: DEFAULT_SETTINGS.foundationTreasurerNiy,
     rateMengajar: DEFAULT_SETTINGS.rateMengajar,
     rateRapat: DEFAULT_SETTINGS.rateRapat,
     seededInitialData: false,
   });
   const [records, setRecords] = useState<PayrollRecord[]>([]);
+  const [employees, setEmployees] = useState<EmployeeRecipient[]>([]);
+  const [admins, setAdmins] = useState<AdminUser[]>([]);
   const [dataError, setDataError] = useState<Error | null>(null);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('beranda');
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
   const [editingDraft, setEditingDraft] = useState<PayrollRecord | null>(null);
+  const [preselectedEmployee, setPreselectedEmployee] =
+    useState<EmployeeRecipient | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const [employeeModal, setEmployeeModal] = useState<{
+    isOpen: boolean;
+    initialRole: EmployeeRole;
+    editingEmployee: EmployeeRecipient | null;
+    applyToCalculator: boolean;
+  }>({
+    isOpen: false,
+    initialRole: 'Guru',
+    editingEmployee: null,
+    applyToCalculator: false,
+  });
+
+  const [adminModal, setAdminModal] = useState<{
+    isOpen: boolean;
+    editingAdmin: AdminUser | null;
+  }>({
+    isOpen: false,
+    editingAdmin: null,
+  });
 
   if (dataError) {
     throw dataError;
   }
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser);
-      setAuthReady(true);
+    let active = true;
+    const unsub = onAuthStateChanged(auth, async (currentUser) => {
+      if (!active) return;
+
+      if (!currentUser) {
+        setUser(null);
+        setIsAuthorizedAdmin(false);
+        setIsVerifyingAdmin(false);
+        setAuthReady(true);
+        return;
+      }
+
+      setIsVerifyingAdmin(true);
+      try {
+        const result = await verifyAdminAccess(currentUser);
+        if (!active) return;
+
+        if (!result.authorized) {
+          setIsAuthorizedAdmin(false);
+          setUser(null);
+          setAuthError(
+            result.reason ||
+              'Akses ditolak. Hanya admin terdaftar yang dapat masuk ke aplikasi.'
+          );
+          await signOut(auth);
+        } else {
+          setAuthError(null);
+          setUser(currentUser);
+          setIsAuthorizedAdmin(true);
+        }
+      } catch (err) {
+        if (!active) return;
+        setIsAuthorizedAdmin(false);
+        setUser(null);
+        setAuthError(
+          err instanceof Error
+            ? err.message
+            : 'Gagal memverifikasi status admin.'
+        );
+        await signOut(auth).catch(() => undefined);
+      } finally {
+        if (active) {
+          setIsVerifyingAdmin(false);
+          setAuthReady(true);
+        }
+      }
     });
-    return unsub;
+
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
 
   useEffect(() => {
-    if (!authReady || !user) {
+    if (!authReady || !user || !isAuthorizedAdmin) {
       setRecords([]);
+      setEmployees([]);
+      setAdmins([]);
       return;
     }
 
     let unsubSettings: (() => void) | undefined;
     let unsubRecords: (() => void) | undefined;
+    let unsubEmployees: (() => void) | undefined;
+    let unsubAdmins: (() => void) | undefined;
     let cancelled = false;
 
     const init = async () => {
       try {
-        await ensureInitialSetup(user.uid, user.displayName);
+        await ensureInitialSetup(user.uid, user.email, user.displayName);
         if (cancelled) return;
         unsubSettings = subscribeToSettings(
           user.uid,
@@ -85,8 +182,15 @@ function GajiKuApp() {
           (err) => setDataError(err)
         );
         unsubRecords = subscribeToPayrollRecords(
-          user.uid,
           (nextRecords) => setRecords(nextRecords),
+          (err) => setDataError(err)
+        );
+        unsubEmployees = subscribeToEmployees(
+          (nextEmployees) => setEmployees(nextEmployees),
+          (err) => setDataError(err)
+        );
+        unsubAdmins = subscribeToAdmins(
+          (nextAdmins) => setAdmins(nextAdmins),
           (err) => setDataError(err)
         );
       } catch (err) {
@@ -102,8 +206,10 @@ function GajiKuApp() {
       cancelled = true;
       if (unsubSettings) unsubSettings();
       if (unsubRecords) unsubRecords();
+      if (unsubEmployees) unsubEmployees();
+      if (unsubAdmins) unsubAdmins();
     };
-  }, [authReady, user]);
+  }, [authReady, user, isAuthorizedAdmin]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -132,6 +238,7 @@ function GajiKuApp() {
     await signOut(auth);
     setSelectedRecordId(null);
     setEditingDraft(null);
+    setPreselectedEmployee(null);
     setActiveTab('beranda');
   };
 
@@ -152,6 +259,7 @@ function GajiKuApp() {
     setSelectedRecordId(null);
     if (tab !== 'hitung') {
       setEditingDraft(null);
+      setPreselectedEmployee(null);
     }
     setActiveTab(tab);
   };
@@ -159,6 +267,7 @@ function GajiKuApp() {
   const handleStartNewCalculation = () => {
     setSelectedRecordId(null);
     setEditingDraft(null);
+    setPreselectedEmployee(null);
     setActiveTab('hitung');
   };
 
@@ -171,6 +280,7 @@ function GajiKuApp() {
       ? await updateDraftPayrollRecord(user.uid, draftId, payload)
       : await createPayrollRecord(user.uid, payload);
     setEditingDraft(null);
+    setPreselectedEmployee(null);
     setSelectedRecordId(saved.id);
     showToast(
       payload.status === 'Lunas'
@@ -204,7 +314,56 @@ function GajiKuApp() {
     setSelectedRecordId(null);
   };
 
-  if (!authReady) {
+  const openAddEmployeeModal = (
+    role: EmployeeRole,
+    applyToCalculator = false
+  ) => {
+    setEmployeeModal({
+      isOpen: true,
+      initialRole: role,
+      editingEmployee: null,
+      applyToCalculator,
+    });
+  };
+
+  const handleSaveEmployee = async (
+    payload: EmployeeInputPayload,
+    employeeId?: string
+  ) => {
+    if (!user) return;
+    const saved = employeeId
+      ? await updateEmployeeRecipient(user.uid, employeeId, payload)
+      : await createEmployeeRecipient(user.uid, payload);
+
+    if (employeeModal.applyToCalculator && !employeeId) {
+      setPreselectedEmployee(saved);
+    }
+
+    showToast(
+      employeeId
+        ? 'Data penerima gaji diperbarui'
+        : `${payload.role} penerima gaji ditambahkan`
+    );
+  };
+
+  const handleSaveAdmin = async (
+    payload: AdminInputPayload,
+    isEdit: boolean
+  ) => {
+    if (!user?.email) return;
+    if (isEdit) {
+      await updateAdminUser(payload.email, {
+        fullName: payload.fullName,
+        roleLabel: payload.roleLabel,
+      });
+      showToast('Data admin berhasil diperbarui');
+    } else {
+      await addAdminUser(user.email, payload);
+      showToast(`Admin ${payload.email} berhasil didaftarkan`);
+    }
+  };
+
+  if (!authReady || isVerifyingAdmin) {
     return (
       <div className="min-h-screen bg-[#F5F7FA] flex items-center justify-center p-4">
         <div className="flex flex-col items-center gap-3">
@@ -214,14 +373,16 @@ function GajiKuApp() {
             className="w-12 h-12 rounded-full object-contain bg-white p-1 border border-[#CBD5E1]"
           />
           <p className="text-sm font-medium text-[#404752]">
-            Memuat GajiKu Sekolah...
+            {isVerifyingAdmin
+              ? 'Memverifikasi akses admin...'
+              : 'Memuat GajiKu Sekolah...'}
           </p>
         </div>
       </div>
     );
   }
 
-  if (!user) {
+  if (!user || !isAuthorizedAdmin) {
     return (
       <LoginScreen
         onSignIn={() => void handleSignIn()}
@@ -234,6 +395,7 @@ function GajiKuApp() {
   const navItems: { id: ActiveTab; label: string; icon: typeof Home }[] = [
     { id: 'beranda', label: 'Beranda', icon: Home },
     { id: 'hitung', label: 'Hitung', icon: Calculator },
+    { id: 'pegawai', label: 'Pegawai', icon: Users },
     { id: 'riwayat', label: 'Riwayat', icon: History },
     { id: 'pengaturan', label: 'Pengaturan', icon: Settings },
   ];
@@ -334,6 +496,7 @@ function GajiKuApp() {
                 onGoHome={() => handleNavigate('beranda')}
                 onEditDraft={(rec) => {
                   setEditingDraft(rec);
+                  setPreselectedEmployee(null);
                   setSelectedRecordId(null);
                   setActiveTab('hitung');
                 }}
@@ -344,35 +507,102 @@ function GajiKuApp() {
             ) : activeTab === 'beranda' ? (
               <BerandaView
                 records={records}
+                employees={employees}
+                admins={admins}
                 settings={settings}
                 onNavigate={handleNavigate}
                 onStartNewCalculation={handleStartNewCalculation}
+                onAddEmployee={(role) => openAddEmployeeModal(role, false)}
+                onAddAdmin={() =>
+                  setAdminModal({ isOpen: true, editingAdmin: null })
+                }
                 onSelectRecord={(rec) => setSelectedRecordId(rec.id)}
+                onNotify={showToast}
               />
             ) : activeTab === 'hitung' ? (
               <HitungGajiView
                 settings={settings}
+                employees={employees}
+                preselectedEmployee={preselectedEmployee}
                 editingDraft={editingDraft}
+                onQuickAddEmployee={(role) => openAddEmployeeModal(role, true)}
                 onSubmitPayroll={handleSubmitPayroll}
                 onCancelEdit={() => {
                   setEditingDraft(null);
                   setActiveTab('riwayat');
                 }}
               />
+            ) : activeTab === 'pegawai' ? (
+              <PegawaiView
+                employees={employees}
+                records={records}
+                onAddEmployee={(role) => openAddEmployeeModal(role, false)}
+                onEditEmployee={(emp) =>
+                  setEmployeeModal({
+                    isOpen: true,
+                    initialRole: emp.role,
+                    editingEmployee: emp,
+                    applyToCalculator: false,
+                  })
+                }
+                onDeleteEmployee={async (id) => {
+                  await deleteEmployeeRecipient(id);
+                  showToast('Penerima gaji dihapus dari daftar');
+                }}
+                onCalculateForEmployee={(emp) => {
+                  setEditingDraft(null);
+                  setPreselectedEmployee(emp);
+                  setActiveTab('hitung');
+                }}
+                onImportFromHistory={async () => {
+                  const count = await importEmployeesFromRecords(
+                    user.uid,
+                    records,
+                    employees
+                  );
+                  showToast(
+                    count > 0
+                      ? `${count} penerima gaji dimuat dari riwayat`
+                      : 'Semua pegawai dari riwayat sudah terdaftar'
+                  );
+                }}
+              />
             ) : activeTab === 'riwayat' ? (
               <RiwayatView
                 records={records}
+                settings={settings}
                 onSelectRecord={(rec) => setSelectedRecordId(rec.id)}
+                onNotify={showToast}
               />
             ) : (
               <PengaturanView
                 settings={settings}
+                admins={admins}
                 userEmail={user.email}
                 onSaveTariffs={async (m, r) => {
-                  await updateTariffSettings(user.uid, m, r);
+                  await updateTariffSettings(m, r);
                 }}
-                onSaveSchoolProfile={async (schoolName, treasurerName) => {
-                  await updateSchoolProfile(user.uid, schoolName, treasurerName);
+                onSaveSchoolProfile={async (
+                  schoolName,
+                  treasurerName,
+                  foundationTreasurerName,
+                  foundationTreasurerNiy
+                ) => {
+                  await updateSchoolProfile(
+                    schoolName,
+                    treasurerName,
+                    foundationTreasurerName,
+                    foundationTreasurerNiy
+                  );
+                }}
+                onAddAdmin={() =>
+                  setAdminModal({ isOpen: true, editingAdmin: null })
+                }
+                onEditAdmin={(admin) =>
+                  setAdminModal({ isOpen: true, editingAdmin: admin })
+                }
+                onDeleteAdmin={async (email) => {
+                  await deleteAdminUser(email, user.email || '');
                 }}
                 onSignOut={handleSignOut}
                 onNotify={showToast}
@@ -384,9 +614,9 @@ function GajiKuApp() {
         {/* Mobile Bottom Navigation Bar */}
         <nav
           aria-label="Navigasi Utama"
-          className="md:hidden fixed bottom-0 left-0 right-0 z-20 bg-white/95 backdrop-blur-sm border-t border-[#CBD5E1] px-2 py-1"
+          className="md:hidden fixed bottom-0 left-0 right-0 z-20 bg-white/95 backdrop-blur-sm border-t border-[#CBD5E1] px-1.5 py-1"
         >
-          <div className="grid grid-cols-4 gap-1 max-w-md mx-auto">
+          <div className="grid grid-cols-5 gap-0.5 max-w-lg mx-auto">
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = !selectedRecord && activeTab === item.id;
@@ -403,7 +633,7 @@ function GajiKuApp() {
                   }`}
                 >
                   <span
-                    className={`px-3.5 py-0.5 rounded-full flex items-center justify-center ${
+                    className={`px-2.5 py-0.5 rounded-full flex items-center justify-center ${
                       isActive ? 'bg-[#D3E4FF] text-[#001C38]' : ''
                     }`}
                   >
@@ -418,6 +648,29 @@ function GajiKuApp() {
           </div>
         </nav>
       </div>
+
+      {/* Add / Edit Guru & Karyawan Modal */}
+      <EmployeeFormModal
+        isOpen={employeeModal.isOpen}
+        initialRole={employeeModal.initialRole}
+        editingEmployee={employeeModal.editingEmployee}
+        onClose={() =>
+          setEmployeeModal((prev) => ({
+            ...prev,
+            isOpen: false,
+            editingEmployee: null,
+          }))
+        }
+        onSave={handleSaveEmployee}
+      />
+
+      {/* Add / Edit Admin Modal */}
+      <AdminFormModal
+        isOpen={adminModal.isOpen}
+        editingAdmin={adminModal.editingAdmin}
+        onClose={() => setAdminModal({ isOpen: false, editingAdmin: null })}
+        onSave={handleSaveAdmin}
+      />
 
       {/* Feedback Toast */}
       {toastMessage && (

@@ -23,6 +23,18 @@
           "minLength": 1,
           "maxLength": 100
         },
+        "foundationTreasurerName": {
+          "type": "string",
+          "description": "Nama Bendahara Yayasan penanda tangan slip dan rekap gaji.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "foundationTreasurerNiy": {
+          "type": "string",
+          "description": "Nomor Induk Yayasan (NIY) Bendahara Yayasan.",
+          "minLength": 1,
+          "maxLength": 40
+        },
         "rateMengajar": {
           "type": "number",
           "description": "Tarif honor mengajar per jam dalam Rupiah."
@@ -168,6 +180,119 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "EmployeeRecipient": {
+      "title": "EmployeeRecipient",
+      "description": "Daftar guru dan karyawan penerima gaji beserta pengaturan komponen gaji default.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID pemilik daftar penerima gaji.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Nama lengkap guru atau karyawan penerima gaji.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["Guru", "Karyawan"],
+          "description": "Kategori pegawai."
+        },
+        "employmentStatus": {
+          "type": "string",
+          "enum": ["Tetap", "Honorer", "Kontrak"],
+          "description": "Status kepegawaian."
+        },
+        "position": {
+          "type": "string",
+          "description": "Jabatan atau tugas mengajar/staf (opsional).",
+          "maxLength": 80
+        },
+        "defaultBaseSalary": {
+          "type": "number",
+          "description": "Nominal gaji pokok default dalam Rupiah."
+        },
+        "defaultAllowance": {
+          "type": "number",
+          "description": "Nominal tunjangan default dalam Rupiah."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan data penerima gaji."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan data penerima gaji."
+        }
+      },
+      "required": [
+        "ownerId",
+        "fullName",
+        "role",
+        "employmentStatus",
+        "defaultBaseSalary",
+        "defaultAllowance",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Daftar admin terdaftar yang diizinkan masuk dan mengelola aplikasi GajiKu Sekolah.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Alamat email Google admin dalam huruf kecil.",
+          "minLength": 5,
+          "maxLength": 128,
+          "pattern": "^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$"
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Nama lengkap admin.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "roleLabel": {
+          "type": "string",
+          "description": "Jabatan atau peran admin di sekolah/yayasan.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "addedByEmail": {
+          "type": "string",
+          "description": "Email admin yang menambahkan akun admin ini.",
+          "minLength": 5,
+          "maxLength": 128,
+          "pattern": "^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pendaftaran admin."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan terakhir."
+        }
+      },
+      "required": [
+        "email",
+        "fullName",
+        "roleLabel",
+        "addedByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -175,13 +300,25 @@
       "schema": {
         "$ref": "#/entities/SchoolSettings"
       },
-      "description": "Dokumen konfigurasi tarif honor dan profil sekolah per pengguna."
+      "description": "Dokumen konfigurasi tarif honor dan profil sekolah."
     },
     "/payrollRecords/{recordId}": {
       "schema": {
         "$ref": "#/entities/PayrollRecord"
       },
-      "description": "Koleksi riwayat slip gaji guru dan karyawan milik pengguna."
+      "description": "Koleksi riwayat slip gaji guru dan karyawan."
+    },
+    "/employees/{employeeId}": {
+      "schema": {
+        "$ref": "#/entities/EmployeeRecipient"
+      },
+      "description": "Koleksi master guru dan karyawan penerima gaji."
+    },
+    "/admins/{adminEmail}": {
+      "schema": {
+        "$ref": "#/entities/AdminUser"
+      },
+      "description": "Daftar email admin terdaftar yang memiliki izin masuk aplikasi."
     }
   }
 }

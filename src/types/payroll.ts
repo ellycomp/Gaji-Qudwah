@@ -6,6 +6,8 @@ export interface SchoolSettings {
   ownerId: string;
   schoolName: string;
   treasurerName: string;
+  foundationTreasurerName?: string;
+  foundationTreasurerNiy?: string;
   rateMengajar: number;
   rateRapat: number;
   seededInitialData: boolean;
@@ -35,10 +37,41 @@ export interface PayrollRecord {
   updatedAt?: unknown;
 }
 
+export interface EmployeeRecipient {
+  id: string;
+  ownerId: string;
+  fullName: string;
+  role: EmployeeRole;
+  employmentStatus: EmploymentStatus;
+  position?: string;
+  defaultBaseSalary: number;
+  defaultAllowance: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  fullName: string;
+  roleLabel: string;
+  addedByEmail: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export const BOOTSTRAP_ADMIN_EMAIL = 'ellysumantri86@gmail.com';
+
 export const BLUEPRINT_LIMITS = {
   SCHOOL_NAME_MAX: 120,
   TREASURER_NAME_MAX: 100,
+  FOUNDATION_TREASURER_NAME_MAX: 100,
+  NIY_MAX: 40,
   EMPLOYEE_NAME_MAX: 120,
+  POSITION_MAX: 80,
+  ADMIN_ROLE_MAX: 60,
+  EMAIL_MAX: 128,
+  EMAIL_PATTERN: /^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$/,
   DATE_LABEL_MAX: 40,
   PERIOD_PATTERN: /^[0-9]{4}-(0[1-9]|1[0-2])$/,
   MAX_HOURS: 1000,
@@ -50,6 +83,8 @@ export const BLUEPRINT_LIMITS = {
 export const DEFAULT_SETTINGS = {
   schoolName: 'SIT Qudwah Sungai Rengit',
   treasurerName: 'Ibu Ratna',
+  foundationTreasurerName: 'Umi Laila Sari, S.Sos.I.',
+  foundationTreasurerNiy: '1984201700005',
   rateMengajar: 5000,
   rateRapat: 2500,
 };
@@ -259,6 +294,58 @@ export function getInitialSampleRecords(ownerId: string): Omit<PayrollRecord, 'i
       periodMonth: '2026-10',
       dateLabel: '29 Okt 2026',
       status: 'Lunas',
+    },
+  ];
+}
+
+export function getInitialSampleEmployees(
+  ownerId: string
+): Omit<EmployeeRecipient, 'id' | 'createdAt' | 'updatedAt'>[] {
+  return [
+    {
+      ownerId,
+      fullName: 'Siti Rahmawati, S.Pd',
+      role: 'Guru',
+      employmentStatus: 'Tetap',
+      position: 'Guru Kelas',
+      defaultBaseSalary: 2500000,
+      defaultAllowance: 600000,
+    },
+    {
+      ownerId,
+      fullName: 'Ahmad Fauzi',
+      role: 'Karyawan',
+      employmentStatus: 'Tetap',
+      position: 'Staf Tata Usaha',
+      defaultBaseSalary: 1800000,
+      defaultAllowance: 350000,
+    },
+    {
+      ownerId,
+      fullName: 'Budi Santoso, M.Pd',
+      role: 'Guru',
+      employmentStatus: 'Honorer',
+      position: 'Guru Tahfidz',
+      defaultBaseSalary: 0,
+      defaultAllowance: 0,
+    },
+    {
+      ownerId,
+      fullName: 'Dewi Lestari',
+      role: 'Karyawan',
+      employmentStatus: 'Kontrak',
+      position: 'Petugas Administrasi',
+      defaultBaseSalary: 0,
+      defaultAllowance: 0,
+    },
+    {
+      ownerId,
+      fullName: 'Hendra Wijaya, S.Si',
+      role: 'Guru',
+      employmentStatus: 'Tetap',
+      position: 'Guru IPA',
+      defaultBaseSalary: 2400000,
+      defaultAllowance: 550000,
     },
   ];
 }

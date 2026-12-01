@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   Calendar,
   ChevronRight,
+  FileDown,
   GraduationCap,
   Search,
   User,
@@ -12,16 +13,22 @@ import {
   formatPeriodMonthShort,
   formatRupiah,
   PayrollRecord,
+  SchoolSettings,
 } from '../types/payroll';
+import { downloadMonthlyRecapPdf } from '../utils/pdfExport';
 
 interface RiwayatViewProps {
   records: PayrollRecord[];
+  settings: SchoolSettings;
   onSelectRecord: (record: PayrollRecord) => void;
+  onNotify: (message: string) => void;
 }
 
 export const RiwayatView: React.FC<RiwayatViewProps> = ({
   records,
+  settings,
   onSelectRecord,
+  onNotify,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | EmployeeRole>('all');
@@ -56,16 +63,53 @@ export const RiwayatView: React.FC<RiwayatViewProps> = ({
     return Array.from(map.entries()).sort((a, b) => b[0].localeCompare(a[0]));
   }, [filteredRecords]);
 
+  const handleDownloadMonthRecap = (monthKey: string) => {
+    const monthRecords = records.filter((r) => r.periodMonth === monthKey);
+    if (monthRecords.length === 0) {
+      onNotify('Tidak ada data gaji pada bulan tersebut');
+      return;
+    }
+    try {
+      downloadMonthlyRecapPdf(monthKey, monthRecords, settings);
+      onNotify(
+        `Rekap bulanan ${formatPeriodMonthLong(monthKey)} PDF berhasil diunduh`
+      );
+    } catch {
+      onNotify('Gagal membuat rekap bulanan PDF');
+    }
+  };
+
   return (
     <div className="flex flex-col gap-5 screen-enter">
       {/* Header Summary */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-[#0B1C30]">Riwayat Gaji</h2>
           <p className="text-xs text-[#404752]">
             Arsip perhitungan guru &amp; karyawan · {filteredRecords.length} catatan
           </p>
         </div>
+
+        {availableMonths.length > 0 && (
+          <button
+            type="button"
+            onClick={() =>
+              handleDownloadMonthRecap(
+                selectedMonth !== 'all' ? selectedMonth : availableMonths[0]
+              )
+            }
+            className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-xl bg-[#005EA4] text-white text-xs sm:text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] transition-transform cursor-pointer whitespace-nowrap"
+          >
+            <FileDown className="w-4 h-4 shrink-0" />
+            <span>
+              Rekap PDF (
+              {formatPeriodMonthShort(
+                selectedMonth !== 'all' ? selectedMonth : availableMonths[0]
+              )}
+              )
+            </span>
+          </button>
+        )}
       </div>
 
       {/* Search Bar & Filter Controls */}
@@ -139,13 +183,24 @@ export const RiwayatView: React.FC<RiwayatViewProps> = ({
             const monthSum = items.reduce((s, r) => s + r.totalPay, 0);
             return (
               <section key={monthKey} className="flex flex-col gap-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-base font-semibold text-[#0B1C30]">
-                    {formatPeriodMonthLong(monthKey)}
-                  </h3>
-                  <span className="text-xs text-[#404752] tabular-nums">
-                    {items.length} slip · {formatRupiah(monthSum)}
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-baseline gap-2.5">
+                    <h3 className="text-base font-semibold text-[#0B1C30]">
+                      {formatPeriodMonthLong(monthKey)}
+                    </h3>
+                    <span className="text-xs text-[#404752] tabular-nums">
+                      {items.length} slip · {formatRupiah(monthSum)}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadMonthRecap(monthKey)}
+                    className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl bg-white text-[#005EA4] border border-[#CBD5E1] text-xs font-semibold hover:bg-[#EAF1FF] active:scale-[0.98] transition-transform cursor-pointer whitespace-nowrap"
+                  >
+                    <FileDown className="w-3.5 h-3.5 shrink-0" />
+                    <span>Rekap PDF</span>
+                  </button>
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">

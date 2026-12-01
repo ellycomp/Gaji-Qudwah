@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   GraduationCap,
@@ -7,9 +7,11 @@ import {
   ReceiptText,
   Save,
   User,
+  UserPlus,
 } from 'lucide-react';
 import {
   BLUEPRINT_LIMITS,
+  EmployeeRecipient,
   EmployeeRole,
   EmploymentStatus,
   formatNumberInput,
@@ -26,7 +28,10 @@ import { PayrollInputPayload } from '../services/payrollService';
 
 interface HitungGajiViewProps {
   settings: SchoolSettings;
+  employees: EmployeeRecipient[];
+  preselectedEmployee?: EmployeeRecipient | null;
   editingDraft?: PayrollRecord | null;
+  onQuickAddEmployee: (role: EmployeeRole) => void;
   onSubmitPayroll: (
     payload: PayrollInputPayload,
     draftId?: string
@@ -36,28 +41,50 @@ interface HitungGajiViewProps {
 
 export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
   settings,
+  employees,
+  preselectedEmployee,
   editingDraft,
+  onQuickAddEmployee,
   onSubmitPayroll,
   onCancelEdit,
 }) => {
-  const [role, setRole] = useState<EmployeeRole>(editingDraft?.role ?? 'Guru');
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState(
+    preselectedEmployee?.id ?? ''
+  );
+  const [isManualName, setIsManualName] = useState(
+    Boolean(editingDraft)
+  );
+  const [role, setRole] = useState<EmployeeRole>(
+    editingDraft?.role ?? preselectedEmployee?.role ?? 'Guru'
+  );
   const [employeeName, setEmployeeName] = useState(
-    editingDraft?.employeeName ?? ''
+    editingDraft?.employeeName ?? preselectedEmployee?.fullName ?? ''
   );
   const [employmentStatus, setEmploymentStatus] = useState<EmploymentStatus>(
-    editingDraft?.employmentStatus ?? 'Tetap'
+    editingDraft?.employmentStatus ??
+      preselectedEmployee?.employmentStatus ??
+      'Tetap'
   );
   const [periodMonth, setPeriodMonth] = useState(
     editingDraft?.periodMonth ?? getCurrentPeriodMonth()
   );
   const [baseSalaryText, setBaseSalaryText] = useState(
-    editingDraft ? formatNumberInput(editingDraft.baseSalary) : '2.500.000'
+    editingDraft
+      ? formatNumberInput(editingDraft.baseSalary)
+      : preselectedEmployee
+        ? formatNumberInput(preselectedEmployee.defaultBaseSalary)
+        : '2.500.000'
   );
   const [allowanceText, setAllowanceText] = useState(
-    editingDraft ? formatNumberInput(editingDraft.allowance) : '600.000'
+    editingDraft
+      ? formatNumberInput(editingDraft.allowance)
+      : preselectedEmployee
+        ? formatNumberInput(preselectedEmployee.defaultAllowance)
+        : '600.000'
   );
   const [teachingHours, setTeachingHours] = useState(
-    editingDraft?.teachingHours ?? 12
+    editingDraft?.teachingHours ??
+      (preselectedEmployee?.role === 'Karyawan' ? 0 : 12)
   );
   const [meetingHours, setMeetingHours] = useState(
     editingDraft?.meetingHours ?? 4
@@ -72,6 +99,27 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!preselectedEmployee || editingDraft) return;
+    setIsManualName(false);
+    setSelectedEmployeeId(preselectedEmployee.id);
+    setRole(preselectedEmployee.role);
+    setEmployeeName(preselectedEmployee.fullName);
+    setEmploymentStatus(preselectedEmployee.employmentStatus);
+    setBaseSalaryText(formatNumberInput(preselectedEmployee.defaultBaseSalary));
+    setAllowanceText(formatNumberInput(preselectedEmployee.defaultAllowance));
+    setTeachingHours(preselectedEmployee.role === 'Guru' ? 12 : 0);
+  }, [preselectedEmployee, editingDraft]);
+
+  const guruEmployees = useMemo(
+    () => employees.filter((e) => e.role === 'Guru'),
+    [employees]
+  );
+  const karyawanEmployees = useMemo(
+    () => employees.filter((e) => e.role === 'Karyawan'),
+    [employees]
+  );
+
   const isTetap = employmentStatus === 'Tetap';
   const isGuru = role === 'Guru';
 
@@ -81,7 +129,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
   const summary = useMemo(() => {
     const pokok = isTetap ? parseNumericInput(baseSalaryText) : 0;
     const tunjangan = parseNumericInput(allowanceText);
-    const activeTeachingHours = isGuru ? teachingHours : 0;
+    const activeTeachingHours = teachingHours;
     const honorMengajar = activeTeachingHours * rateMengajar;
     const honorRapat = meetingHours * rateRapat;
     const lembur = parseNumericInput(overtimeText);
@@ -100,7 +148,6 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
     };
   }, [
     isTetap,
-    isGuru,
     baseSalaryText,
     allowanceText,
     teachingHours,
@@ -117,6 +164,13 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
       setEmploymentStatus('Honorer');
     } else if (nextRole === 'Karyawan' && employmentStatus === 'Honorer') {
       setEmploymentStatus('Kontrak');
+    }
+    if (!editingDraft && !selectedEmployeeId) {
+      if (nextRole === 'Karyawan' && teachingHours === 12) {
+        setTeachingHours(0);
+      } else if (nextRole === 'Guru' && teachingHours === 0) {
+        setTeachingHours(12);
+      }
     }
   };
 
@@ -243,23 +297,147 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
         <div className="lg:col-span-7 flex flex-col gap-4">
           {/* Card 1: Identitas & Status */}
           <section className="bg-white rounded-2xl p-4 sm:p-5 shadow-[0_2px_12px_rgba(11,28,48,0.06)] flex flex-col gap-4">
-            <h2 className="text-base font-semibold text-[#0B1C30]">
-              Identitas &amp; Status Kepegawaian
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-[#0B1C30]">
+                Identitas &amp; Status Kepegawaian
+              </h2>
+              {!editingDraft && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onQuickAddEmployee('Guru')}
+                    className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 rounded-lg bg-[#EAF1FF] text-[#005EA4] text-xs font-semibold hover:bg-[#D3E4FF] cursor-pointer whitespace-nowrap"
+                  >
+                    <UserPlus className="w-3.5 h-3.5 shrink-0" />
+                    <span>Tambah Guru</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onQuickAddEmployee('Karyawan')}
+                    className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 rounded-lg bg-[#C8FFC0]/70 text-[#006E1C] text-xs font-semibold hover:bg-[#C8FFC0] cursor-pointer whitespace-nowrap"
+                  >
+                    <UserPlus className="w-3.5 h-3.5 shrink-0" />
+                    <span>Tambah Karyawan</span>
+                  </button>
+                </div>
+              )}
+            </div>
 
-            <label className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-[#404752]">
-                Nama Lengkap
-              </span>
-              <input
-                type="text"
-                value={employeeName}
-                maxLength={BLUEPRINT_LIMITS.EMPLOYEE_NAME_MAX}
-                onChange={(e) => setEmployeeName(e.target.value)}
-                placeholder="Contoh: Siti Rahmawati, S.Pd"
-                className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0B1C30] placeholder:text-[#707783] focus:border-[#005EA4] focus:ring-1 focus:ring-[#005EA4] focus:outline-none"
-              />
-            </label>
+            {!editingDraft && !isManualName ? (
+              <div className="flex flex-col gap-2">
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-[#404752]">
+                    Nama Guru / Karyawan (dari Daftar Pegawai)
+                  </span>
+                  <select
+                    value={selectedEmployeeId}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '__manual__') {
+                        setSelectedEmployeeId('');
+                        setEmployeeName('');
+                        setIsManualName(true);
+                        return;
+                      }
+                      setSelectedEmployeeId(val);
+                      const found = employees.find((emp) => emp.id === val);
+                      if (found) {
+                        setRole(found.role);
+                        setEmployeeName(found.fullName);
+                        setEmploymentStatus(found.employmentStatus);
+                        setBaseSalaryText(
+                          formatNumberInput(found.defaultBaseSalary)
+                        );
+                        setAllowanceText(
+                          formatNumberInput(found.defaultAllowance)
+                        );
+                        setTeachingHours(found.role === 'Guru' ? 12 : 0);
+                      } else {
+                        setEmployeeName('');
+                      }
+                    }}
+                    className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0B1C30] focus:border-[#005EA4] focus:ring-1 focus:ring-[#005EA4] focus:outline-none"
+                  >
+                    <option value="">
+                      {employees.length > 0
+                        ? '— Pilih Nama Guru atau Karyawan —'
+                        : '— Belum ada daftar di menu Pegawai —'}
+                    </option>
+                    {guruEmployees.length > 0 && (
+                      <optgroup label="Daftar Guru">
+                        {guruEmployees.map((emp) => (
+                          <option key={emp.id} value={emp.id}>
+                            {emp.fullName} · {emp.employmentStatus}
+                            {emp.position ? ` (${emp.position})` : ''}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    {karyawanEmployees.length > 0 && (
+                      <optgroup label="Daftar Karyawan">
+                        {karyawanEmployees.map((emp) => (
+                          <option key={emp.id} value={emp.id}>
+                            {emp.fullName} · {emp.employmentStatus}
+                            {emp.position ? ` (${emp.position})` : ''}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    <option value="__manual__">
+                      + Ketik nama manual (tidak di daftar)
+                    </option>
+                  </select>
+                </label>
+
+                <div className="flex items-center justify-between gap-2 text-xs text-[#707783]">
+                  <span>
+                    {employees.length > 0
+                      ? 'Status, gaji pokok, dan tunjangan terisi otomatis saat nama dipilih.'
+                      : 'Tambahkan guru/karyawan terlebih dahulu atau ketik manual.'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedEmployeeId('');
+                      setIsManualName(true);
+                    }}
+                    className="text-[#005EA4] font-semibold hover:underline cursor-pointer shrink-0 whitespace-nowrap"
+                  >
+                    Ketik Manual
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[#404752]">
+                    Nama Lengkap
+                  </span>
+                  {!editingDraft && employees.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsManualName(false);
+                      }}
+                      className="text-xs font-semibold text-[#005EA4] hover:underline cursor-pointer whitespace-nowrap"
+                    >
+                      Pilih dari Daftar Pegawai
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  value={employeeName}
+                  maxLength={BLUEPRINT_LIMITS.EMPLOYEE_NAME_MAX}
+                  onChange={(e) => {
+                    setEmployeeName(e.target.value);
+                    if (selectedEmployeeId) setSelectedEmployeeId('');
+                  }}
+                  placeholder="Contoh: Siti Rahmawati, S.Pd"
+                  className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0B1C30] placeholder:text-[#707783] focus:border-[#005EA4] focus:ring-1 focus:ring-[#005EA4] focus:outline-none"
+                />
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <label className="flex flex-col gap-1.5">
@@ -353,27 +531,22 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
             </h2>
 
             {/* Stepper: Jam Mengajar */}
-            <div
-              className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border border-[#CBD5E1] ${
-                !isGuru ? 'bg-[#F5F7FA] opacity-75' : 'bg-white'
-              }`}
-            >
+            <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-[#CBD5E1] bg-white">
               <div className="flex flex-col min-w-0">
                 <span className="text-sm font-medium text-[#0B1C30] truncate">
-                  {isGuru ? 'Jumlah Jam Mengajar' : 'Honor Mengajar (Khusus Guru)'}
+                  Jumlah Jam Mengajar
                 </span>
                 <span className="text-xs text-[#404752] tabular-nums">
                   Tarif {formatRupiah(rateMengajar)} / jam
-                  {!isGuru ? ' · Tidak berlaku' : ''}
+                  {!isGuru ? ' · Opsional' : ''}
                 </span>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
-                  disabled={!isGuru}
                   onClick={() => stepHours(setTeachingHours, -1)}
                   aria-label="Kurangi jam mengajar"
-                  className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#EFF4FF] text-[#005EA4] hover:bg-[#D3E4FF] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed transition-transform cursor-pointer"
+                  className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#EFF4FF] text-[#005EA4] hover:bg-[#D3E4FF] active:scale-95 transition-transform cursor-pointer"
                 >
                   <Minus className="w-4 h-4" />
                 </button>
@@ -382,8 +555,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
                   inputMode="numeric"
                   min={0}
                   max={BLUEPRINT_LIMITS.MAX_HOURS}
-                  disabled={!isGuru}
-                  value={isGuru ? teachingHours : 0}
+                  value={teachingHours}
                   onChange={(e) =>
                     setTeachingHours(
                       Math.max(
@@ -400,10 +572,9 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
                 />
                 <button
                   type="button"
-                  disabled={!isGuru}
                   onClick={() => stepHours(setTeachingHours, 1)}
                   aria-label="Tambah jam mengajar"
-                  className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#005EA4] text-white hover:opacity-90 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed transition-transform cursor-pointer"
+                  className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#005EA4] text-white hover:opacity-90 active:scale-95 transition-transform cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                 </button>

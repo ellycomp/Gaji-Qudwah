@@ -9,6 +9,9 @@
 6. Once a `PayrollRecord` reaches terminal status `Lunas`, its financial components cannot be silently altered unless explicitly reverted/edited under allowed non-terminal rules — specifically, terminal state `Lunas` locks financial mutation from non-admin/client bypasses, so edits are only allowed while `status == 'Draft'` or when transitioning `'Draft' -> 'Lunas'`.
 7. Numeric salary/rate/hour fields must be non-negative bounded numbers; strings must satisfy exact `minLength`/`maxLength` and `pattern` bounds from `firebase-blueprint.json`.
 8. No shadow/ghost fields are permitted (`keys().hasOnly(...)` on create, `affectedKeys().hasOnly(...)` on update).
+9. Every `employees/{employeeId}` recipient record belongs to an authorized admin workspace and obeys all length/enum/numeric bounds.
+10. Access to `admins`, `schoolSettings`, `payrollRecords`, and `employees` is strictly restricted to verified admins listed in `/admins/{email}` or the bootstrapped admin email (`ellysumantri86@gmail.com`). Non-admin users cannot read, list, create, update, or delete any school payroll data, nor can non-admins list `/admins`.
+11. The bootstrapped primary admin (`ellysumantri86@gmail.com`) and the currently signed-in admin cannot be deleted via client writes.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads
 1. **Unauthenticated Read/Write**: `auth = null` reading or writing `payrollRecords` -> `PERMISSION_DENIED`.

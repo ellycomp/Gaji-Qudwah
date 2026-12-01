@@ -73,10 +73,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         <div className="md:col-span-5 p-8 md:p-10 flex flex-col justify-center gap-6 bg-white">
           <div className="space-y-2">
             <h3 className="text-xl font-bold text-[#0B1C30]">
-              Masuk ke Akun Bendahara
+              Masuk Khusus Admin Terdaftar
             </h3>
             <p className="text-sm text-[#404752] leading-relaxed">
-              Gunakan akun Google Anda untuk mengakses kalkulator gaji, riwayat slip, dan pengaturan tarif sekolah.
+              Aplikasi ini bersifat terbatas. Hanya akun Google admin yang sudah didaftarkan oleh administrator sekolah yang dapat masuk.
             </p>
           </div>
 
@@ -96,13 +96,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             className="w-full inline-flex items-center justify-center gap-2.5 min-h-[48px] px-5 py-3 rounded-xl bg-[#005EA4] text-white text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] disabled:opacity-60 transition-transform cursor-pointer whitespace-nowrap"
           >
             <LogIn className="w-4 h-4 shrink-0" />
-            <span>{isSigningIn ? 'Menghubungkan...' : 'Masuk dengan Google'}</span>
+            <span>{isSigningIn ? 'Memverifikasi Akses...' : 'Masuk dengan Google'}</span>
           </button>
 
           <div className="flex items-start gap-2.5 pt-2 text-xs text-[#707783]">
             <ShieldCheck className="w-4 h-4 text-[#006E1C] shrink-0 mt-0.5" />
             <span>
-              Data slip gaji dan tarif honor tersimpan secara pribadi per akun dan terenkripsi di layanan cloud.
+              Akses diverifikasi terhadap daftar admin resmi sekolah. Pengguna di luar daftar admin otomatis ditolak.
             </span>
           </div>
         </div>
