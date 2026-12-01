@@ -37,5 +37,5 @@ USERS, PEGAWAI, JABATAN, GAJI_POKOK, KOMPONEN_GAJI, ABSENSI, PENGGAJIAN, DETAIL_
 - Terapkan audit log, backup, validasi input, dan proteksi terhadap akses lintas pegawai.
 - Jangan gunakan data gaji nyata sebelum autentikasi, otorisasi, dan pengujian selesai.
 
-## Status saat ini
+## Matriks hak akses\n| Fitur | Direktur | Bendahara | Karyawan |\n|---|---:|---:|---:|\n| Melihat seluruh data pegawai | Ya | Ya | Tidak |\n| Mengelola data dan komponen gaji | Ya | Ya | Tidak |\n| Memproses penggajian | Ya | Ya | Tidak |\n| Melihat seluruh riwayat penggajian | Ya | Ya | Tidak |\n| Melihat riwayat penggajian sendiri | Ya | Ya | Ya |\n| Mengunduh slip gaji sendiri | Ya | Ya | Ya |\n| Mengunduh slip milik pegawai lain | Ya | Ya | Tidak |\n\nIdentitas pengguna dipetakan melalui tab `USERS` dengan kolom: `uid`, `email`, `nama`, `role`, `employee_id`, `aktif`. Nilai role yang digunakan: `DIREKTUR`, `BENDAHARA`, `KARYAWAN`; kolom `aktif` harus bernilai `YA`.\n\n## Status saat ini
 Kerangka Flutter dan backend Firebase sudah disiapkan. Endpoint backend baru menyediakan pemeriksaan kesehatan dan validasi token; akses data penggajian sengaja belum diaktifkan. Spreadsheet dan folder Drive belum tersambung. Jangan masukkan data sensitif pada tahap ini.
