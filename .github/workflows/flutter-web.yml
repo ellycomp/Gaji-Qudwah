@@ -30,6 +30,9 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Enable Flutter Web platform
+        run: flutter create . --platforms web
+
       - name: Install dependencies
         run: flutter pub get
 
