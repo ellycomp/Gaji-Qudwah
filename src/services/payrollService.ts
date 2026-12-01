@@ -63,6 +63,31 @@ function sanitizeOptionalEmail(raw?: string | null): string {
 
 const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxpsEcpoymYe4N8QTO6ASXIHWEs7Eu-40vi4es2OfNEjzbac9aQtoQEEDEZ7OQwYxsr/exec";
 
+
+async function persistSignatureUrl(value: string, token: string): Promise<string> {
+  const raw = (value || '').trim();
+  if (!raw.startsWith('data:image/')) return raw;
+  const match = raw.match(/^data:(image\\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+  if (!match) throw new Error('Format gambar tanda tangan tidak valid.');
+  const mime = match[1];
+  const base64 = match[2];
+  if (base64.length > BLUEPRINT_LIMITS.SIGNATURE_URL_MAX) throw new Error('Gambar tanda tangan terlalu besar.');
+  const chunkSize = 3500;
+  const totalChunks = Math.ceil(base64.length / chunkSize);
+  const started = await callAppsScript('uploadSignatureStart', token, { mime, totalChunks });
+  const uploadId = String(started.data?.uploadId || '');
+  if (!uploadId) throw new Error('Server tidak membuat sesi unggah tanda tangan.');
+  for (let index = 0; index < totalChunks; index += 1) {
+    await callAppsScript('uploadSignatureChunk', token, {
+      uploadId, index, chunk: base64.slice(index * chunkSize, (index + 1) * chunkSize),
+    });
+  }
+  const finished = await callAppsScript('uploadSignatureFinish', token, { uploadId, totalChunks });
+  const url = String(finished.data?.url || '');
+  if (!url.startsWith('https://drive.google.com/')) throw new Error('Server tidak mengembalikan tautan Google Drive yang valid.');
+  return url;
+}
+
 function callAppsScript(action: string, token: string, extra: Record<string, unknown> = {}): Promise<any> {
   return new Promise((resolve, reject) => {
     const callbackName = `gajiQudwahCallback_${Date.now()}_${Math.random().toString(36).slice(2)}`;
@@ -357,9 +382,10 @@ export async function updateSchoolProfile(
     treasurerName: sanitizeString(treasurerName, BLUEPRINT_LIMITS.TREASURER_NAME_MAX, DEFAULT_SETTINGS.treasurerName),
     foundationTreasurerName: sanitizeString(foundationTreasurerName, BLUEPRINT_LIMITS.FOUNDATION_TREASURER_NAME_MAX, DEFAULT_SETTINGS.foundationTreasurerName),
     foundationTreasurerNiy: sanitizeString(foundationTreasurerNiy, BLUEPRINT_LIMITS.NIY_MAX, DEFAULT_SETTINGS.foundationTreasurerNiy),
-    treasurerSignatureUrl: (treasurerSignatureUrl ?? '').slice(0, BLUEPRINT_LIMITS.SIGNATURE_URL_MAX),
+    treasurerSignatureUrl: (treasurerSignatureUrl ?? '').trim(),
   };
   const token = await user.getIdToken();
+  data.treasurerSignatureUrl = await persistSignatureUrl(data.treasurerSignatureUrl, token);
   await callAppsScript('saveSettings', token, { data });
   const records = (recordsForVerificationSync || []).filter(r => r.verificationCode && BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(r.verificationCode)).slice(0,150);
   // Sync sequentially to avoid bursting Apps Script with up to 150 concurrent requests.
@@ -579,7 +605,7 @@ export async function addAdminUser(currentAdminEmail: string, payload: AdminInpu
   if (!normalized || normalized.length > BLUEPRINT_LIMITS.EMAIL_MAX || !BLUEPRINT_LIMITS.EMAIL_PATTERN.test(normalized)) throw new Error('Format alamat email Google tidak valid.');
   const fullName = sanitizeString(payload.fullName, BLUEPRINT_LIMITS.EMPLOYEE_NAME_MAX, 'Admin Sekolah');
   const roleLabel = sanitizeString(payload.roleLabel, BLUEPRINT_LIMITS.ADMIN_ROLE_MAX, 'Admin');
-  const signatureUrl = (payload.signatureUrl ?? '').slice(0, BLUEPRINT_LIMITS.SIGNATURE_URL_MAX);
+  const signatureUrl = await persistSignatureUrl((payload.signatureUrl ?? '').trim(), await user.getIdToken());
   const user = auth.currentUser;
   if (!user) throw new Error('Sesi login tidak ditemukan.');
   const token = await user.getIdToken();
@@ -593,7 +619,7 @@ export async function updateAdminUser(
   payload: Pick<AdminInputPayload, 'fullName' | 'roleLabel' | 'signatureUrl' | 'useAsQrSignature'>
 ): Promise<void> {
   const normalized = normalizeEmail(adminEmail);
-  const signatureUrl = (payload.signatureUrl ?? '').slice(0, BLUEPRINT_LIMITS.SIGNATURE_URL_MAX);
+  const signatureUrl = await persistSignatureUrl((payload.signatureUrl ?? '').trim(), await user.getIdToken());
   const user = auth.currentUser;
   if (!user) throw new Error('Sesi login tidak ditemukan.');
   const token = await user.getIdToken();
