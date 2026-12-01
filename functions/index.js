@@ -2,142 +2,137 @@ const { onRequest } = require("firebase-functions/v2/https");
 const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { google } = require("googleapis");
+const { randomUUID } = require("node:crypto");
 
 initializeApp();
 
-const cors = {
-  "Access-Control-Allow-Origin": process.env.APP_ORIGIN || "https://ellycomp.github.io",
-  "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type,Authorization",
-  "Vary": "Origin"
-};
-
-const ROLE = Object.freeze({
-  DIREKTUR: "DIREKTUR",
-  BENDAHARA: "BENDAHARA",
-  KARYAWAN: "KARYAWAN"
-});
+const ALLOWED_ORIGINS = new Set([
+  "https://ellycomp.github.io",
+  ...(process.env.APP_ORIGIN ? process.env.APP_ORIGIN.split(",").map((v) => v.trim()) : [])
+]);
+const ROLE = Object.freeze({ DIREKTUR: "DIREKTUR", BENDAHARA: "BENDAHARA", KARYAWAN: "KARYAWAN" });
 const FULL_ACCESS_ROLES = new Set([ROLE.DIREKTUR, ROLE.BENDAHARA]);
 
 function send(res, status, payload) {
-  return res.status(status).set(cors).json(payload);
+  return res.status(status).json(payload);
 }
-
+function setCors(req, res) {
+  const origin = req.headers.origin;
+  if (origin && ALLOWED_ORIGINS.has(origin)) res.set("Access-Control-Allow-Origin", origin);
+  res.set("Vary", "Origin");
+  res.set("Access-Control-Allow-Methods", "GET,POST,PATCH,OPTIONS");
+  res.set("Access-Control-Allow-Headers", "Content-Type,Authorization");
+}
 async function requireUser(req) {
-  const header = req.headers.authorization || "";
-  const match = header.match(/^Bearer (.+)$/i);
+  const match = (req.headers.authorization || "").match(/^Bearer (.+)$/i);
   if (!match) throw new Error("AUTH_REQUIRED");
   return getAuth().verifyIdToken(match[1]);
 }
-
 async function googleClients() {
   const spreadsheetId = process.env.GAJI_SHEET_ID;
-  const rootFolderId = process.env.GAJI_DRIVE_FOLDER_ID;
-  if (!spreadsheetId || !rootFolderId) throw new Error("GOOGLE_RESOURCES_NOT_CONFIGURED");
+  if (!spreadsheetId) throw new Error("GOOGLE_SHEET_NOT_CONFIGURED");
   const auth = new google.auth.GoogleAuth({
-    scopes: [
-      "https://www.googleapis.com/auth/spreadsheets",
-      "https://www.googleapis.com/auth/drive"
-    ]
+    scopes: ["https://www.googleapis.com/auth/spreadsheets"]
   });
   const client = await auth.getClient();
-  return {
-    sheets: google.sheets({ version: "v4", auth: client }),
-    drive: google.drive({ version: "v3", auth: client }),
-    spreadsheetId,
-    rootFolderId
-  };
+  return { sheets: google.sheets({ version: "v4", auth: client }), spreadsheetId };
 }
-
-// Role and employee mapping are read from the protected USERS sheet.
-// Expected columns: uid | email | nama | role | employee_id | aktif
 async function resolveAccess(user, clients) {
   const result = await clients.sheets.spreadsheets.values.get({
-    spreadsheetId: clients.spreadsheetId,
-    range: "USERS!A2:F"
+    spreadsheetId: clients.spreadsheetId, range: "USERS!A2:F"
   });
-  const rows = result.data.values || [];
-  const row = rows.find((item) => item[0] === user.uid);
-  if (!row || String(row[5] || "").toUpperCase() !== "YA") {
-    throw new Error("USER_NOT_ACTIVE");
-  }
+  const row = (result.data.values || []).find((item) => item[0] === user.uid);
+  if (!row || String(row[5] || "").toUpperCase() !== "YA") throw new Error("USER_NOT_ACTIVE");
   const role = String(row[3] || "").trim().toUpperCase();
   if (!Object.values(ROLE).includes(role)) throw new Error("INVALID_ROLE");
-  return {
-    uid: user.uid,
-    email: user.email || row[1] || "",
-    name: row[2] || "",
-    role,
-    employeeId: row[4] || null,
-    fullAccess: FULL_ACCESS_ROLES.has(role)
-  };
+  return { uid:user.uid, email:user.email || row[1] || "", name:row[2] || "", role, employeeId:row[4] || null };
 }
-
 function requireFullAccess(access) {
   if (!FULL_ACCESS_ROLES.has(access.role)) throw new Error("FORBIDDEN");
 }
-
-function requireOwnEmployee(access, requestedEmployeeId) {
-  if (FULL_ACCESS_ROLES.has(access.role)) return;
-  if (access.role !== ROLE.KARYAWAN || !access.employeeId ||
-      access.employeeId !== requestedEmployeeId) {
-    throw new Error("FORBIDDEN");
-  }
+async function readRows(clients, range) {
+  const result = await clients.sheets.spreadsheets.values.get({
+    spreadsheetId: clients.spreadsheetId, range
+  });
+  return result.data.values || [];
+}
+async function appendRow(clients, range, values) {
+  return clients.sheets.spreadsheets.values.append({
+    spreadsheetId: clients.spreadsheetId,
+    range,
+    valueInputOption: "USER_ENTERED",
+    insertDataOption: "INSERT_ROWS",
+    requestBody: { values: [values] }
+  });
+}
+function clean(value) { return String(value ?? "").trim(); }
+function apiError(res, err) {
+  if (err.message === "AUTH_REQUIRED") return send(res,401,{ok:false,error:err.message,message:"Silakan login terlebih dahulu."});
+  if (err.message === "USER_NOT_ACTIVE") return send(res,403,{ok:false,error:err.message,message:"Akun belum aktif atau belum terdaftar."});
+  if (err.message === "INVALID_ROLE") return send(res,403,{ok:false,error:err.message,message:"Peran akun belum valid."});
+  if (err.message === "FORBIDDEN") return send(res,403,{ok:false,error:err.message,message:"Anda tidak memiliki izin untuk tindakan ini."});
+  if (err.message === "GOOGLE_SHEET_NOT_CONFIGURED") return send(res,503,{ok:false,error:err.message,message:"ID Google Sheets belum dikonfigurasi."});
+  if (err.code === 400 || err.code === 404) return send(res,503,{ok:false,error:"SHEET_TAB_NOT_READY",message:"Tab atau rentang Google Sheets belum tersedia. Periksa nama tab dan baris judul."});
+  console.error("Gaji Qudwah API error",err);
+  return send(res,500,{ok:false,error:"BACKEND_ERROR",message:"Terjadi kesalahan pada server."});
 }
 
-exports.api = onRequest({ region: "asia-southeast2", cors: false }, async (req, res) => {
-  res.set(cors);
+exports.api = onRequest({ region:"asia-southeast2", cors:false }, async (req,res) => {
+  setCors(req,res);
   if (req.method === "OPTIONS") return res.status(204).send("");
   if (req.path === "/health" && req.method === "GET") {
-    return send(res, 200, { ok: true, app: "Gaji Qudwah", backend: "Firebase Functions" });
+    return send(res,200,{ok:true,app:"Gaji Qudwah",backend:"Firebase Functions"});
   }
-
   let user;
-  try {
-    user = await requireUser(req);
-  } catch (_) {
-    return send(res, 401, { ok: false, error: "AUTH_REQUIRED", message: "Silakan login terlebih dahulu." });
-  }
+  try { user = await requireUser(req); }
+  catch (err) { return apiError(res,err); }
 
   try {
     const clients = await googleClients();
-    const access = await resolveAccess(user, clients);
+    const access = await resolveAccess(user,clients);
 
     if (req.path === "/me" && req.method === "GET") {
-      return send(res, 200, {
-        ok: true,
-        user: {
-          uid: access.uid,
-          email: access.email,
-          name: access.name,
-          role: access.role,
-          employeeId: access.employeeId
-        }
-      });
+      return send(res,200,{ok:true,user:{uid:access.uid,email:access.email,name:access.name,role:access.role,employeeId:access.employeeId}});
     }
 
-    // The authorization policy is established, but payroll endpoints are
-    // intentionally not exposed until the sheet schema and file ownership
-    // checks are implemented and tested.
-    if (req.path.startsWith("/admin/")) requireFullAccess(access);
-    if (req.path.startsWith("/me/payroll") || req.path.startsWith("/me/slips")) {
-      if (access.role !== ROLE.KARYAWAN && !access.fullAccess) throw new Error("FORBIDDEN");
-      if (access.role === ROLE.KARYAWAN) requireOwnEmployee(access, access.employeeId);
+    if (req.path === "/admin/employees" && req.method === "GET") {
+      requireFullAccess(access);
+      const rows = await readRows(clients,"PEGAWAI!A1:H");
+      return send(res,200,{ok:true,employees:rows.slice(1).filter(r=>r[0]).map(r=>({
+        id:r[0],name:r[1]||"",position:r[2]||"",email:r[3]||"",phone:r[4]||"",status:r[5]||"AKTIF",startDate:r[6]||"",notes:r[7]||""
+      }))});
+    }
+    if (req.path === "/admin/employees" && req.method === "POST") {
+      requireFullAccess(access);
+      const body=req.body||{};
+      const name=clean(body.name), position=clean(body.position);
+      if (!name || !position) return send(res,400,{ok:false,error:"VALIDATION_ERROR",message:"Nama dan jabatan wajib diisi."});
+      const id="PGW-"+randomUUID().replace(/-/g,"").slice(0,12).toUpperCase();
+      await appendRow(clients,"PEGAWAI!A:H",[id,name,position,clean(body.email),clean(body.phone),"AKTIF",clean(body.startDate),clean(body.notes)]);
+      return send(res,201,{ok:true,employee:{id,name,position,email:clean(body.email),phone:clean(body.phone),status:"AKTIF",startDate:clean(body.startDate),notes:clean(body.notes)}});
+    }
+    if (req.path === "/admin/components" && req.method === "GET") {
+      requireFullAccess(access);
+      const rows=await readRows(clients,"KOMPONEN_GAJI!A1:E");
+      return send(res,200,{ok:true,components:rows.slice(1).filter(r=>r[0]).map(r=>({id:r[0],name:r[1]||"",type:r[2]||"",note:r[3]||"",active:r[4]||"YA"}))});
+    }
+    if (req.path === "/admin/components" && req.method === "POST") {
+      requireFullAccess(access);
+      const body=req.body||{}, name=clean(body.name), type=clean(body.type).toUpperCase();
+      if (!name || !["TUNJANGAN","POTONGAN"].includes(type)) return send(res,400,{ok:false,error:"VALIDATION_ERROR",message:"Nama dan jenis komponen TUNJANGAN/POTONGAN wajib diisi."});
+      const id="KMP-"+randomUUID().replace(/-/g,"").slice(0,12).toUpperCase();
+      const note=clean(body.note);
+      await appendRow(clients,"KOMPONEN_GAJI!A:E",[id,name,type,note,"YA"]);
+      return send(res,201,{ok:true,component:{id,name,type,note,active:"YA"}});
     }
 
-    return send(res, 501, {
-      ok: false,
-      error: "MODULE_NOT_READY",
-      message: "Hak akses sudah ditetapkan; modul data penggajian belum diaktifkan."
-    });
-  } catch (err) {
-    if (err.message === "GOOGLE_RESOURCES_NOT_CONFIGURED") {
-      return send(res, 503, { ok: false, error: err.message, message: "ID Google Sheets dan folder Drive belum dikonfigurasi." });
+    if (req.path === "/me/payroll" && req.method === "GET") {
+      if (!access.employeeId && !FULL_ACCESS_ROLES.has(access.role)) throw new Error("FORBIDDEN");
+      const rows=await readRows(clients,"PENGGAJIAN!A1:H");
+      const own=rows.slice(1).filter(r=>FULL_ACCESS_ROLES.has(access.role)||r[2]===access.employeeId);
+      return send(res,200,{ok:true,payroll:own.map(r=>({id:r[0]||"",period:r[1]||"",employeeId:r[2]||"",netPay:r[6]||"",status:r[7]||""}))});
     }
-    if (err.message === "USER_NOT_ACTIVE") return send(res, 403, { ok: false, error: err.message, message: "Akun belum aktif atau belum terdaftar." });
-    if (err.message === "INVALID_ROLE") return send(res, 403, { ok: false, error: err.message, message: "Peran akun belum valid." });
-    if (err.message === "FORBIDDEN") return send(res, 403, { ok: false, error: err.message, message: "Anda tidak memiliki izin untuk mengakses data ini." });
-    console.error("API request failed", err);
-    return send(res, 500, { ok: false, error: "BACKEND_ERROR" });
-  }
+
+    return send(res,404,{ok:false,error:"NOT_FOUND",message:"Endpoint tidak ditemukan."});
+  } catch(err) { return apiError(res,err); }
 });
