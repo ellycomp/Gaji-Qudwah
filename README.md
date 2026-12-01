@@ -1,35 +1,40 @@
 # Gaji Qudwah
 
-Aplikasi penggajian internal SIT Qudwah. Target platform: web, Android, dan iOS.
+Aplikasi penggajian internal SIT Qudwah untuk website, Android, dan iOS.
 
-## Arsitektur yang disepakati
-- Google Sheets: database awal.
-- Google Drive: dokumen, slip gaji, laporan, dan backup.
-- Google Apps Script: backend/API.
-- Flutter: aplikasi web dan mobile (tahap berikutnya).
+## Arsitektur yang dipilih
+- **GitHub**: repositori kode sumber dan alur build/deploy.
+- **Flutter**: satu basis kode untuk web, Android, dan iOS.
+- **Website**: GitHub Pages untuk frontend statis.
+- **Backend/API**: Cloudflare Workers (paket gratis, mengikuti batas kuota).
+- **Database**: Google Sheets melalui Google Sheets API.
+- **Dokumen**: Google Drive melalui Google Drive API.
+- **Akun penyimpanan**: arsipadm.qudwah@gmail.com.
 
-## Inisialisasi database
-Gunakan akun pusat penyimpanan **arsipadm.qudwah@gmail.com**.
+## Prinsip penting
+Aplikasi tidak menggunakan Google Apps Script. Frontend tidak boleh mengakses Google Sheets/Drive dengan kredensial rahasia secara langsung. Semua permintaan data harus melewati backend API di Cloudflare Workers.
 
-1. Login ke [Google Apps Script](https://script.google.com/) menggunakan akun tersebut.
-2. Buat project baru bernama **Gaji Qudwah**.
-3. Salin isi file `Code.gs` dari repository ini ke editor Apps Script.
-4. Simpan project.
-5. Pilih fungsi `setupGajiQudwah`, lalu klik **Run/Jalankan**.
-6. Setujui izin Google Drive dan Google Sheets yang diminta.
-7. Buka **Execution log/Log eksekusi** untuk mendapatkan tautan spreadsheet dan folder utama.
+Kredensial Google disimpan sebagai secret di lingkungan backend, bukan di repository GitHub atau aplikasi Flutter. Spreadsheet dan folder Drive dibagikan secara terbatas kepada identitas layanan backend yang digunakan.
 
-Fungsi setup aman dijalankan ulang: jika database sudah tercatat pada Script Properties, fungsi tidak membuat database duplikat.
-
-## Struktur database
+## Struktur data yang direncanakan
 USERS, PEGAWAI, JABATAN, GAJI_POKOK, KOMPONEN_GAJI, ABSENSI, PENGGAJIAN, DETAIL_GAJI, RIWAYAT_AKTIVITAS, PENGATURAN.
 
-## Keamanan
-- Jangan membagikan spreadsheet database kepada seluruh pegawai.
-- Jangan menaruh password atau token rahasia di dalam spreadsheet atau kode frontend.
-- Akses pegawai nantinya harus dibatasi di backend berdasarkan akun dan pegawai_id.
-- Slip gaji hanya boleh diakses oleh pegawai terkait dan petugas yang berwenang.
-- Buat backup berkala sebelum perubahan skema atau proses penggajian.
+## Keamanan wajib
+- Jangan pernah menyimpan password, private key, token, atau kredensial Google di GitHub.
+- Jangan memberikan akses langsung spreadsheet kepada seluruh pegawai.
+- Backend wajib memeriksa identitas dan peran pengguna pada setiap permintaan.
+- Pegawai hanya boleh membaca profil, slip, dan riwayat gajinya sendiri.
+- Direktur dan bendahara mendapat hak akses sesuai kewenangannya.
+- Terapkan pencatatan aktivitas dan backup berkala.
+- Jangan memproses pembayaran atau menerbitkan slip final sebelum rumus penggajian disepakati dan diuji.
 
-## Catatan
-Tahap ini hanya membuat fondasi folder dan tabel. Rumus penggajian, autentikasi, API, dan aplikasi Flutter belum diaktifkan. Aturan gaji harus ditetapkan dan diuji sebelum transaksi nyata diproses.
+## Tahapan pembangunan
+1. Menetapkan skema Google Sheets dan folder Google Drive.
+2. Menyiapkan backend Cloudflare Workers dan koneksi Google APIs.
+3. Membuat autentikasi dan pembatasan hak akses.
+4. Membuat dashboard administrator dan modul pegawai.
+5. Membuat perhitungan gaji, slip PDF, dan laporan.
+6. Menyiapkan build web, Android, dan iOS.
+
+## Status
+Repository masih dalam tahap fondasi. Belum ada aplikasi produksi atau koneksi database aktif. Jangan memasukkan data gaji nyata sampai autentikasi, otorisasi, dan pengujian keamanan selesai.
