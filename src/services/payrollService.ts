@@ -398,236 +398,75 @@ export function subscribeToMyPayrollRecords(email: string, onData: (records: Pay
   return () => { active = false; window.clearInterval(timer); };
 }
 
-export async function updateTariffSettings(
-  rateMengajar: number,
-  rateRapat: number
-): Promise<void> {
-  const path = `${SETTINGS_COLLECTION}/${SHARED_SETTINGS_DOC_ID}`;
-  const settingsRef = doc(db, SETTINGS_COLLECTION, SHARED_SETTINGS_DOC_ID);
-  try {
-    await updateDoc(settingsRef, {
-      rateMengajar: clampNumber(rateMengajar, 0, BLUEPRINT_LIMITS.MAX_RATE),
-      rateRapat: clampNumber(rateRapat, 0, BLUEPRINT_LIMITS.MAX_RATE),
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+export async function updateTariffSettings(rateMengajar: number, rateRapat: number): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Sesi login tidak ditemukan.');
+  await callAppsScript('saveSettings', await user.getIdToken(), { data: {
+    rateMengajar: clampNumber(rateMengajar, 0, BLUEPRINT_LIMITS.MAX_RATE),
+    rateRapat: clampNumber(rateRapat, 0, BLUEPRINT_LIMITS.MAX_RATE),
+  }});
 }
 
 export async function updateSchoolProfile(
-  schoolName: string,
-  treasurerName: string,
-  foundationTreasurerName: string,
-  foundationTreasurerNiy: string,
-  treasurerSignatureUrl?: string,
+  schoolName: string, treasurerName: string, foundationTreasurerName: string,
+  foundationTreasurerNiy: string, treasurerSignatureUrl?: string,
   recordsForVerificationSync?: PayrollRecord[]
 ): Promise<void> {
-  const path = `${SETTINGS_COLLECTION}/${SHARED_SETTINGS_DOC_ID}`;
-  const settingsRef = doc(db, SETTINGS_COLLECTION, SHARED_SETTINGS_DOC_ID);
-  const cleanSchoolName = sanitizeString(
-    schoolName,
-    BLUEPRINT_LIMITS.SCHOOL_NAME_MAX,
-    DEFAULT_SETTINGS.schoolName
-  );
-  const cleanTreasurerName = sanitizeString(
-    treasurerName,
-    BLUEPRINT_LIMITS.TREASURER_NAME_MAX,
-    DEFAULT_SETTINGS.treasurerName
-  );
-  const cleanFoundationName = sanitizeString(
-    foundationTreasurerName,
-    BLUEPRINT_LIMITS.FOUNDATION_TREASURER_NAME_MAX,
-    DEFAULT_SETTINGS.foundationTreasurerName
-  );
-  const cleanFoundationNiy = sanitizeString(
-    foundationTreasurerNiy,
-    BLUEPRINT_LIMITS.NIY_MAX,
-    DEFAULT_SETTINGS.foundationTreasurerNiy
-  );
-  const cleanSigUrl = (treasurerSignatureUrl ?? '').slice(
-    0,
-    BLUEPRINT_LIMITS.SIGNATURE_URL_MAX
-  );
-
-  try {
-    await updateDoc(settingsRef, {
-      schoolName: cleanSchoolName,
-      treasurerName: cleanTreasurerName,
-      foundationTreasurerName: cleanFoundationName,
-      foundationTreasurerNiy: cleanFoundationNiy,
-      treasurerSignatureUrl: cleanSigUrl,
-      updatedAt: serverTimestamp(),
-    });
-
-    // Keep existing QR verification docs in sync with updated signatory / signature image
-    if (recordsForVerificationSync && recordsForVerificationSync.length > 0) {
-      const withCodes = recordsForVerificationSync.filter(
-        (r) => r.verificationCode && BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(r.verificationCode)
-      );
-      if (withCodes.length > 0) {
-        await Promise.all(
-          withCodes.slice(0, 150).map(async (rec) => {
-            const code = rec.verificationCode as string;
-            const verRef = doc(db, SLIP_VERIFICATIONS_COLLECTION, code);
-            const snap = await getDoc(verRef);
-            if (snap.exists()) {
-              await updateDoc(verRef, {
-                schoolName: cleanSchoolName,
-                foundationTreasurerName: cleanFoundationName,
-                foundationTreasurerNiy: cleanFoundationNiy,
-                hasManualSignature: cleanSigUrl.length > 0,
-                treasurerSignatureUrl: cleanSigUrl,
-                updatedAt: serverTimestamp(),
-              });
-            }
-          })
-        );
-      }
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  const user = auth.currentUser;
+  if (!user) throw new Error('Sesi login tidak ditemukan.');
+  const data = {
+    schoolName: sanitizeString(schoolName, BLUEPRINT_LIMITS.SCHOOL_NAME_MAX, DEFAULT_SETTINGS.schoolName),
+    treasurerName: sanitizeString(treasurerName, BLUEPRINT_LIMITS.TREASURER_NAME_MAX, DEFAULT_SETTINGS.treasurerName),
+    foundationTreasurerName: sanitizeString(foundationTreasurerName, BLUEPRINT_LIMITS.FOUNDATION_TREASURER_NAME_MAX, DEFAULT_SETTINGS.foundationTreasurerName),
+    foundationTreasurerNiy: sanitizeString(foundationTreasurerNiy, BLUEPRINT_LIMITS.NIY_MAX, DEFAULT_SETTINGS.foundationTreasurerNiy),
+    treasurerSignatureUrl: (treasurerSignatureUrl ?? '').slice(0, BLUEPRINT_LIMITS.SIGNATURE_URL_MAX),
+  };
+  const token = await user.getIdToken();
+  await callAppsScript('saveSettings', token, { data });
+  const records = (recordsForVerificationSync || []).filter(r => r.verificationCode && BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(r.verificationCode)).slice(0,150);
+  await Promise.all(records.map(r => callAppsScript('syncSlipVerification', token, { data: {
+    ...r, slipId: r.id, ...data,
+    hasManualSignature: Boolean(data.treasurerSignatureUrl),
+  }})));
 }
 
-export async function createPayrollRecord(
-  uid: string,
-  payload: PayrollInputPayload,
-  settings: SchoolSettings
-): Promise<PayrollRecord> {
-  const newRef = doc(collection(db, PAYROLL_COLLECTION));
-  const path = `${PAYROLL_COLLECTION}/${newRef.id}`;
+export async function createPayrollRecord(uid: string, payload: PayrollInputPayload, settings: SchoolSettings): Promise<PayrollRecord> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Sesi login tidak ditemukan.');
   const verificationCode = generateVerificationCode(payload.periodMonth);
   const validated = buildValidatedPayrollFields(uid, payload, verificationCode);
-
-  const batch = writeBatch(db);
-  batch.set(newRef, {
-    ...validated,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-
-  const verRef = doc(db, SLIP_VERIFICATIONS_COLLECTION, verificationCode);
-  batch.set(verRef, {
-    ...buildSlipVerificationPayload({
-      verificationCode,
-      slipId: newRef.id,
-      employeeName: validated.employeeName,
-      role: validated.role,
-      employmentStatus: validated.employmentStatus,
-      periodMonth: validated.periodMonth,
-      dateLabel: validated.dateLabel,
-      totalPay: validated.totalPay,
-      status: validated.status,
-      driveLink: validated.driveLink,
-      settings,
-    }),
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-
-  try {
-    await batch.commit();
-    return {
-      id: newRef.id,
-      ...validated,
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
+  const result = await callAppsScript('createPayroll', await user.getIdToken(), { data: validated });
+  const saved = (result.data || {}) as Partial<PayrollRecord>;
+  if (!saved.id) throw new Error('Server tidak mengembalikan ID slip gaji.');
+  await callAppsScript('syncSlipVerification', await user.getIdToken(), { data: {
+    ...validated, id: saved.id, slipId: saved.id,
+    schoolName: settings.schoolName, foundationTreasurerName: settings.foundationTreasurerName,
+    foundationTreasurerNiy: settings.foundationTreasurerNiy,
+    hasManualSignature: Boolean(settings.treasurerSignatureUrl),
+    treasurerSignatureUrl: settings.treasurerSignatureUrl || '',
+  }});
+  return { id: saved.id, ...validated };
 }
 
 export async function updateDraftPayrollRecord(
-  uid: string,
-  recordId: string,
-  payload: PayrollInputPayload,
-  settings: SchoolSettings,
+  uid: string, recordId: string, payload: PayrollInputPayload, settings: SchoolSettings,
   existingVerificationCode?: string
 ): Promise<PayrollRecord> {
-  const path = `${PAYROLL_COLLECTION}/${recordId}`;
-  const recordRef = doc(db, PAYROLL_COLLECTION, recordId);
-  const verificationCode =
-    existingVerificationCode &&
-    BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(existingVerificationCode)
-      ? existingVerificationCode
-      : generateVerificationCode(payload.periodMonth);
+  const user = auth.currentUser;
+  if (!user) throw new Error('Sesi login tidak ditemukan.');
+  const verificationCode = existingVerificationCode && BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(existingVerificationCode)
+    ? existingVerificationCode : generateVerificationCode(payload.periodMonth);
   const validated = buildValidatedPayrollFields(uid, payload, verificationCode);
-
-  try {
-    const verRef = doc(db, SLIP_VERIFICATIONS_COLLECTION, verificationCode);
-    const verSnap = await getDoc(verRef);
-    const batch = writeBatch(db);
-
-    batch.update(recordRef, {
-      employeeId: validated.employeeId,
-      recipientEmail: validated.recipientEmail,
-      employeeName: validated.employeeName,
-      role: validated.role,
-      employmentStatus: validated.employmentStatus,
-      baseSalary: validated.baseSalary,
-      allowance: validated.allowance,
-      teachingHours: validated.teachingHours,
-      meetingHours: validated.meetingHours,
-      teachingRate: validated.teachingRate,
-      meetingRate: validated.meetingRate,
-      overtimePay: validated.overtimePay,
-      activityPay: validated.activityPay,
-      totalPay: validated.totalPay,
-      periodMonth: validated.periodMonth,
-      dateLabel: validated.dateLabel,
-      status: validated.status,
-      verificationCode: validated.verificationCode,
-      driveLink: validated.driveLink,
-      updatedAt: serverTimestamp(),
-    });
-
-    const verPayload = buildSlipVerificationPayload({
-      verificationCode,
-      slipId: recordId,
-      employeeName: validated.employeeName,
-      role: validated.role,
-      employmentStatus: validated.employmentStatus,
-      periodMonth: validated.periodMonth,
-      dateLabel: validated.dateLabel,
-      totalPay: validated.totalPay,
-      status: validated.status,
-      driveLink: validated.driveLink,
-      settings,
-    });
-
-    if (verSnap.exists()) {
-      batch.update(verRef, {
-        employeeName: verPayload.employeeName,
-        role: verPayload.role,
-        employmentStatus: verPayload.employmentStatus,
-        periodMonth: verPayload.periodMonth,
-        dateLabel: verPayload.dateLabel,
-        totalPay: verPayload.totalPay,
-        status: verPayload.status,
-        schoolName: verPayload.schoolName,
-        foundationTreasurerName: verPayload.foundationTreasurerName,
-        foundationTreasurerNiy: verPayload.foundationTreasurerNiy,
-        driveLink: verPayload.driveLink,
-        hasManualSignature: verPayload.hasManualSignature,
-        treasurerSignatureUrl: verPayload.treasurerSignatureUrl,
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      batch.set(verRef, {
-        ...verPayload,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
-
-    await batch.commit();
-    return {
-      id: recordId,
-      ...validated,
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  const result = await callAppsScript('updatePayroll', await user.getIdToken(), { data: { id: recordId, ...validated }});
+  const saved = (result.data || {}) as Partial<PayrollRecord>;
+  await callAppsScript('syncSlipVerification', await user.getIdToken(), { data: {
+    ...validated, id: recordId, slipId: recordId,
+    schoolName: settings.schoolName, foundationTreasurerName: settings.foundationTreasurerName,
+    foundationTreasurerNiy: settings.foundationTreasurerNiy,
+    hasManualSignature: Boolean(settings.treasurerSignatureUrl),
+    treasurerSignatureUrl: settings.treasurerSignatureUrl || '',
+  }});
+  return { id: saved.id || recordId, ...validated };
 }
 
 export async function updatePayrollElectronicSignatureMeta(
