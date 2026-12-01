@@ -638,75 +638,18 @@ export function subscribeToAdmins(onData: (admins: AdminUser[]) => void, onError
   return () => { active = false; window.clearInterval(timer); };
 }
 
-export async function addAdminUser(
-  currentAdminEmail: string,
-  payload: AdminInputPayload
-): Promise<AdminUser> {
+export async function addAdminUser(currentAdminEmail: string, payload: AdminInputPayload): Promise<AdminUser> {
   const normalized = normalizeEmail(payload.email);
-  if (
-    !normalized ||
-    normalized.length > BLUEPRINT_LIMITS.EMAIL_MAX ||
-    !BLUEPRINT_LIMITS.EMAIL_PATTERN.test(normalized)
-  ) {
-    throw new Error('Format alamat email Google tidak valid.');
-  }
-
-  const addedBy = normalizeEmail(currentAdminEmail);
-  const fullName = sanitizeString(
-    payload.fullName,
-    BLUEPRINT_LIMITS.EMPLOYEE_NAME_MAX,
-    'Admin Sekolah'
-  );
-  const roleLabel = sanitizeString(
-    payload.roleLabel,
-    BLUEPRINT_LIMITS.ADMIN_ROLE_MAX,
-    'Admin'
-  );
-  const signatureUrl = (payload.signatureUrl ?? '').slice(
-    0,
-    BLUEPRINT_LIMITS.SIGNATURE_URL_MAX
-  );
-
-  const adminRef = doc(db, ADMINS_COLLECTION, normalized);
-  const path = `${ADMINS_COLLECTION}/${normalized}`;
-
-  try {
-    const existing = await getDoc(adminRef);
-    if (existing.exists()) {
-      throw new Error(`Email ${normalized} sudah terdaftar sebagai Admin.`);
-    }
-
-    await setDoc(adminRef, {
-      email: normalized,
-      fullName,
-      roleLabel,
-      signatureUrl,
-      addedByEmail: addedBy,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-
-    if (payload.useAsQrSignature && signatureUrl) {
-      await updateDoc(doc(db, SETTINGS_COLLECTION, SHARED_SETTINGS_DOC_ID), {
-        treasurerSignatureUrl: signatureUrl,
-        updatedAt: serverTimestamp(),
-      });
-    }
-
-    return {
-      id: normalized,
-      email: normalized,
-      fullName,
-      roleLabel,
-      signatureUrl,
-      addedByEmail: addedBy,
-    };
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('sudah terdaftar')) {
-      throw error;
-    }
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
+  if (!normalized || normalized.length > BLUEPRINT_LIMITS.EMAIL_MAX || !BLUEPRINT_LIMITS.EMAIL_PATTERN.test(normalized)) throw new Error('Format alamat email Google tidak valid.');
+  const fullName = sanitizeString(payload.fullName, BLUEPRINT_LIMITS.EMPLOYEE_NAME_MAX, 'Admin Sekolah');
+  const roleLabel = sanitizeString(payload.roleLabel, BLUEPRINT_LIMITS.ADMIN_ROLE_MAX, 'Admin');
+  const signatureUrl = (payload.signatureUrl ?? '').slice(0, BLUEPRINT_LIMITS.SIGNATURE_URL_MAX);
+  const user = auth.currentUser;
+  if (!user) throw new Error('Sesi login tidak ditemukan.');
+  const token = await user.getIdToken();
+  await callAppsScript('saveAdmin', token, { data: { email: normalized, fullName, roleLabel, signatureUrl }});
+  if (payload.useAsQrSignature && signatureUrl) await callAppsScript('saveSettings', token, { data: { treasurerSignatureUrl: signatureUrl }});
+  return { id: normalized, email: normalized, fullName, roleLabel, signatureUrl, addedByEmail: normalizeEmail(currentAdminEmail) };
 }
 
 export async function updateAdminUser(
@@ -714,55 +657,25 @@ export async function updateAdminUser(
   payload: Pick<AdminInputPayload, 'fullName' | 'roleLabel' | 'signatureUrl' | 'useAsQrSignature'>
 ): Promise<void> {
   const normalized = normalizeEmail(adminEmail);
-  const path = `${ADMINS_COLLECTION}/${normalized}`;
-  const adminRef = doc(db, ADMINS_COLLECTION, normalized);
-  const signatureUrl = (payload.signatureUrl ?? '').slice(
-    0,
-    BLUEPRINT_LIMITS.SIGNATURE_URL_MAX
-  );
-  try {
-    await updateDoc(adminRef, {
-      fullName: sanitizeString(
-        payload.fullName,
-        BLUEPRINT_LIMITS.EMPLOYEE_NAME_MAX,
-        'Admin Sekolah'
-      ),
-      roleLabel: sanitizeString(
-        payload.roleLabel,
-        BLUEPRINT_LIMITS.ADMIN_ROLE_MAX,
-        'Admin'
-      ),
-      signatureUrl,
-      updatedAt: serverTimestamp(),
-    });
-
-    if (payload.useAsQrSignature) {
-      await updateDoc(doc(db, SETTINGS_COLLECTION, SHARED_SETTINGS_DOC_ID), {
-        treasurerSignatureUrl: signatureUrl,
-        updatedAt: serverTimestamp(),
-      });
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  const signatureUrl = (payload.signatureUrl ?? '').slice(0, BLUEPRINT_LIMITS.SIGNATURE_URL_MAX);
+  const user = auth.currentUser;
+  if (!user) throw new Error('Sesi login tidak ditemukan.');
+  const token = await user.getIdToken();
+  await callAppsScript('updateAdmin', token, { data: {
+    email: normalized,
+    fullName: sanitizeString(payload.fullName, BLUEPRINT_LIMITS.EMPLOYEE_NAME_MAX, 'Admin Sekolah'),
+    roleLabel: sanitizeString(payload.roleLabel, BLUEPRINT_LIMITS.ADMIN_ROLE_MAX, 'Admin'),
+    signatureUrl,
+  }});
+  if (payload.useAsQrSignature) await callAppsScript('saveSettings', token, { data: { treasurerSignatureUrl: signatureUrl }});
 }
 
-export async function deleteAdminUser(
-  adminEmail: string,
-  currentAdminEmail: string
-): Promise<void> {
+export async function deleteAdminUser(adminEmail: string, currentAdminEmail: string): Promise<void> {
   const normalized = normalizeEmail(adminEmail);
   const current = normalizeEmail(currentAdminEmail);
-  if (normalized === BOOTSTRAP_ADMIN_EMAIL) {
-    throw new Error('Admin Utama tidak dapat dihapus.');
-  }
-  if (normalized === current) {
-    throw new Error('Anda tidak dapat menghapus akun Anda sendiri.');
-  }
-  const path = `${ADMINS_COLLECTION}/${normalized}`;
-  try {
-    await deleteDoc(doc(db, ADMINS_COLLECTION, normalized));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+  if (normalized === BOOTSTRAP_ADMIN_EMAIL) throw new Error('Admin Utama tidak dapat dihapus.');
+  if (normalized === current) throw new Error('Anda tidak dapat menghapus akun Anda sendiri.');
+  const user = auth.currentUser;
+  if (!user) throw new Error('Sesi login tidak ditemukan.');
+  await callAppsScript('deleteAdmin', await user.getIdToken(), { email: normalized });
 }
