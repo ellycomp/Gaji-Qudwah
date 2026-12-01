@@ -1,21 +1,6 @@
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDoc,
-  getDocs,
-  limit,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  Timestamp,
-  updateDoc,
-  where,
-  writeBatch,
-} from 'firebase/firestore';
+import { Timestamp } from 'firebase/firestore';
 import { User } from 'firebase/auth';
-import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { auth } from '../lib/firebase';
 import {
   AccessRole,
   AdminUser,
@@ -36,13 +21,6 @@ import {
   StaffAccessRecord,
 } from '../types/payroll';
 
-const SETTINGS_COLLECTION = 'schoolSettings';
-const SHARED_SETTINGS_DOC_ID = 'default';
-const PAYROLL_COLLECTION = 'payrollRecords';
-const EMPLOYEES_COLLECTION = 'employees';
-const ADMINS_COLLECTION = 'admins';
-const STAFF_ACCESS_COLLECTION = 'staffAccess';
-const SLIP_VERIFICATIONS_COLLECTION = 'slipVerifications';
 
 export function normalizeEmail(email?: string | null): string {
   return (email ?? '').trim().toLowerCase();
