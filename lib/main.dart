@@ -2,195 +2,190 @@ import 'package:flutter/material.dart';
 
 void main() => runApp(const GajiQudwahApp());
 
+const navy = Color(0xFF17324D);
+const teal = Color(0xFF168C82);
+
 class GajiQudwahApp extends StatelessWidget {
   const GajiQudwahApp({super.key});
-
   @override
-  Widget build(BuildContext context) {
-    const navy = Color(0xFF17324D);
-    const teal = Color(0xFF168C82);
-    return MaterialApp(
-      title: 'Gaji Qudwah',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: teal, primary: navy),
-        scaffoldBackgroundColor: const Color(0xFFF4F7FA),
-        fontFamily: 'Arial',
-        cardTheme: CardThemeData(
-          color: Colors.white,
-          elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        ),
-      ),
-      home: const DashboardPage(),
-    );
-  }
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'Gaji Qudwah',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      useMaterial3: true,
+      colorScheme: ColorScheme.fromSeed(seedColor: teal, primary: navy),
+      scaffoldBackgroundColor: const Color(0xFFF4F7FA),
+      cardTheme: CardThemeData(color: Colors.white, elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+    ),
+    home: const DashboardPage(),
+  );
+}
+
+class _Employee {
+  _Employee(this.name, this.position, this.email);
+  final String name, position, email;
+}
+class _Component {
+  _Component(this.name, this.type, this.note);
+  final String name, type, note;
 }
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
-
   @override
   State<DashboardPage> createState() => _DashboardPageState();
 }
 
 class _DashboardPageState extends State<DashboardPage> {
   int selected = 0;
-  final pages = const [
-    'Dashboard', 'Data Pegawai', 'Komponen Gaji', 'Penggajian',
-    'Slip Gaji', 'Laporan', 'Pengaturan'
-  ];
+  final employees = <_Employee>[];
+  final components = <_Component>[];
+  final pages = const ['Dashboard','Data Pegawai','Komponen Gaji','Penggajian','Slip Gaji','Laporan','Pengaturan'];
+  final icons = const [Icons.dashboard_outlined,Icons.groups_outlined,Icons.tune,Icons.payments_outlined,Icons.receipt_long_outlined,Icons.bar_chart_outlined,Icons.settings_outlined];
+
+  void toast(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
 
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 900;
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        title: const Text('GAJI QUDWAH', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.1)),
-        actions: [
-          const CircleAvatar(backgroundColor: Color(0xFFE5F3F1), child: Icon(Icons.person_outline, color: Color(0xFF168C82))),
-          const SizedBox(width: 10),
-          if (wide) const Padding(
-            padding: EdgeInsets.only(right: 24),
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start,
-              children: [Text('Administrator', style: TextStyle(fontWeight: FontWeight.w700)), Text('SIT Qudwah', style: TextStyle(fontSize: 12, color: Colors.grey))]),
-          ) else const SizedBox(width: 16),
-        ],
-      ),
-      drawer: wide ? null : Drawer(child: _navigation()),
-      body: Row(children: [
-        if (wide) SizedBox(width: 245, child: _navigation()),
-        Expanded(child: _content()),
-      ]),
+      appBar: AppBar(backgroundColor: Colors.white, surfaceTintColor: Colors.transparent,
+        title: const Text('GAJI QUDWAH', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1)),
+        actions: [const CircleAvatar(backgroundColor: Color(0xFFE5F3F1), child: Icon(Icons.person_outline,color:teal)),const SizedBox(width:12)]),
+      drawer: wide ? null : Drawer(child: navigation()),
+      body: Row(children:[if(wide) SizedBox(width:245,child:navigation()),Expanded(child: pageContent())]),
     );
   }
 
-  Widget _navigation() => Container(
-    color: const Color(0xFF17324D),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const Padding(
-        padding: EdgeInsets.fromLTRB(22, 24, 18, 20),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(Icons.account_balance_wallet_outlined, color: Colors.white, size: 34),
-          SizedBox(height: 12),
-          Text('PANEL ADMINISTRATOR', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 1)),
-          SizedBox(height: 4),
-          Text('Sistem Penggajian SIT Qudwah', style: TextStyle(color: Colors.white70, fontSize: 12)),
-        ]),
-      ),
-      const Divider(color: Colors.white24, height: 1),
-      for (var i = 0; i < pages.length; i++)
-        ListTile(
-          selected: selected == i,
-          selectedTileColor: Colors.white.withValues(alpha: .13),
-          leading: Icon(_icons[i], color: selected == i ? Colors.white : Colors.white70, size: 21),
-          title: Text(pages[i], style: TextStyle(color: selected == i ? Colors.white : Colors.white70, fontWeight: selected == i ? FontWeight.w700 : FontWeight.normal)),
-          onTap: () => setState(() => selected = i),
-        ),
-      const Spacer(),
-      const Padding(
-        padding: EdgeInsets.all(18),
-        child: Text('Versi awal • SIT Qudwah', style: TextStyle(color: Colors.white54, fontSize: 11)),
-      ),
+  Widget navigation() => Container(color:navy,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    const Padding(padding:EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Icon(Icons.account_balance_wallet_outlined,color:Colors.white,size:34),SizedBox(height:12),
+      Text('PANEL ADMINISTRATOR',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),
+      Text('Sistem Penggajian SIT Qudwah',style:TextStyle(color:Colors.white70,fontSize:12)),
+    ])),
+    const Divider(color:Colors.white24),
+    for(var i=0;i<pages.length;i++) ListTile(
+      selected:selected==i,selectedTileColor:Colors.white.withValues(alpha:.13),
+      leading:Icon(icons[i],color:selected==i?Colors.white:Colors.white70),
+      title:Text(pages[i],style:TextStyle(color:selected==i?Colors.white:Colors.white70)),
+      onTap:(){setState(()=>selected=i);if(MediaQuery.sizeOf(context).width<900)Navigator.pop(context);},
+    ),
+    const Spacer(),
+    const Padding(padding:EdgeInsets.all(18),child:Text('SIT Qudwah • Versi pengembangan',style:TextStyle(color:Colors.white54,fontSize:11))),
+  ]));
+
+  Widget shell(String title,String subtitle,List<Widget> children,{Widget? action}) => SingleChildScrollView(
+    padding:const EdgeInsets.all(24),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(title,style:const TextStyle(fontSize:27,fontWeight:FontWeight.w800,color:navy)),
+        const SizedBox(height:5),Text(subtitle,style:TextStyle(color:Colors.blueGrey.shade600)),
+      ])),if(action!=null)action]),
+      const SizedBox(height:20),...children,
     ]),
   );
 
-  static const _icons = [
-    Icons.dashboard_outlined, Icons.groups_outlined, Icons.tune,
-    Icons.payments_outlined, Icons.receipt_long_outlined,
-    Icons.bar_chart_outlined, Icons.settings_outlined
-  ];
+  Widget notice(String text) => Card(child:Padding(padding:const EdgeInsets.all(16),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    const Icon(Icons.info_outline,color:teal),const SizedBox(width:12),Expanded(child:Text(text,style:const TextStyle(height:1.4))),
+  ])));
 
-  Widget _content() {
-    if (selected != 0) {
-      return Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(pages[selected], style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: Color(0xFF17324D))),
-          const SizedBox(height: 12),
-          const Text('Modul ini sedang disiapkan. Data belum dihubungkan ke database.', style: TextStyle(color: Colors.black54)),
-          const SizedBox(height: 20),
-          const Card(child: Padding(padding: EdgeInsets.all(20), child: Row(children: [
-            Icon(Icons.construction_outlined, color: Color(0xFF168C82)),
-            SizedBox(width: 12),
-            Expanded(child: Text('Tahap pembangunan berikutnya akan mengaktifkan modul ini setelah sistem login dan hak akses selesai.')),
-          ]))),
-        ]),
-      );
+  Widget empty(String title,String desc)=>Card(child:Padding(padding:const EdgeInsets.all(28),child:Center(child:Column(children:[
+    const Icon(Icons.inbox_outlined,size:38,color:Colors.blueGrey),const SizedBox(height:10),
+    Text(title,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16)),const SizedBox(height:5),
+    Text(desc,textAlign:TextAlign.center,style:const TextStyle(color:Colors.black54)),
+  ]))));
+
+  Widget pageContent(){
+    switch(selected){
+      case 1:return employeePage();
+      case 2:return componentPage();
+      case 3:return payrollPage();
+      case 4:return slipsPage();
+      case 5:return reportsPage();
+      case 6:return settingsPage();
+      default:return dashboardPage();
     }
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Dashboard', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: Color(0xFF17324D))),
-        const SizedBox(height: 6),
-        Text('Ringkasan administrasi penggajian • SIT Qudwah', style: TextStyle(color: Colors.blueGrey.shade600)),
-        const SizedBox(height: 22),
-        LayoutBuilder(builder: (context, box) {
-          final count = box.maxWidth > 850 ? 4 : box.maxWidth > 520 ? 2 : 1;
-          final cards = [
-            _StatCard(title: 'Total Pegawai', value: '—', caption: 'Belum terhubung', icon: Icons.groups_outlined),
-            _StatCard(title: 'Penggajian Bulan Ini', value: '—', caption: 'Belum ada transaksi', icon: Icons.payments_outlined),
-            _StatCard(title: 'Total Gaji Bersih', value: '—', caption: 'Menunggu data', icon: Icons.account_balance_wallet_outlined),
-            _StatCard(title: 'Slip Gaji', value: '—', caption: 'Belum diterbitkan', icon: Icons.receipt_long_outlined),
-          ];
-          return GridView.count(
-            crossAxisCount: count,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: 14,
-            mainAxisSpacing: 14,
-            childAspectRatio: count == 1 ? 3.0 : 1.65,
-            children: cards,
-          );
-        }),
-        const SizedBox(height: 22),
-        Card(child: Padding(
-          padding: const EdgeInsets.all(22),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Status Sistem', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 16),
-            _status('Antarmuka aplikasi', 'Siap dikembangkan', Icons.check_circle_outline, const Color(0xFF168C82)),
-            _status('Database Google Sheets', 'Belum dikonfigurasi', Icons.pending_outlined, Colors.orange),
-            _status('Penyimpanan Google Drive', 'Belum dikonfigurasi', Icons.pending_outlined, Colors.orange),
-            _status('Login dan pembatasan akses', 'Belum dibuat', Icons.lock_outline, Colors.blueGrey),
-            const SizedBox(height: 12),
-            const Text('Catatan: angka pada dashboard belum mengambil data nyata. Jangan gunakan untuk keputusan pembayaran sebelum backend dan pengujian selesai.',
-              style: TextStyle(color: Colors.black54, fontSize: 12)),
-          ]),
-        )),
-      ]),
-    );
   }
 
-  Widget _status(String label, String value, IconData icon, Color color) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8),
-    child: Row(children: [
-      Icon(icon, color: color, size: 20),
-      const SizedBox(width: 12),
-      Expanded(child: Text(label)),
-      Text(value, style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 12)),
-    ]),
-  );
-}
+  Widget dashboardPage()=>shell('Dashboard','Ringkasan administrasi penggajian • SIT Qudwah',[
+    LayoutBuilder(builder:(context,box){
+      final n=box.maxWidth>850?4:box.maxWidth>520?2:1;
+      final data=[['Total Pegawai',employees.length.toString(),'Data sesi ini',Icons.groups_outlined],['Komponen Gaji',components.length.toString(),'Data sesi ini',Icons.tune],['Penggajian Bulan Ini','—','Belum diproses',Icons.payments_outlined],['Slip Gaji','—','Belum diterbitkan',Icons.receipt_long_outlined]];
+      return GridView.count(crossAxisCount:n,shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisSpacing:12,mainAxisSpacing:12,childAspectRatio:n==1?3.2:1.6,children:data.map((d)=>Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[
+        Row(children:[Expanded(child:Text(d[0] as String,style:const TextStyle(color:Colors.black54))),Icon(d[3] as IconData,color:teal)]),
+        Text(d[1] as String,style:const TextStyle(fontSize:27,fontWeight:FontWeight.bold,color:navy)),
+        Text(d[2] as String,style:const TextStyle(color:Colors.black45,fontSize:11)),
+      ])))).toList());
+    }),
+    const SizedBox(height:16),
+    notice('Menu-menu sudah aktif sebagai antarmuka. Data contoh hanya tersimpan sementara selama aplikasi terbuka. Jangan masukkan data pegawai atau gaji sebenarnya sebelum Firebase dan Google Sheets tersambung.'),
+    Card(child:Column(children:[for(var i=1;i<pages.length;i++)ListTile(leading:Icon(icons[i],color:teal),title:Text(pages[i]),trailing:const Icon(Icons.chevron_right),onTap:()=>setState(()=>selected=i))])),
+  ]);
 
-class _StatCard extends StatelessWidget {
-  final String title, value, caption;
-  final IconData icon;
-  const _StatCard({required this.title, required this.value, required this.caption, required this.icon});
+  Widget employeePage()=>shell('Data Pegawai','Kelola daftar guru dan karyawan SIT Qudwah.',
+    [notice('Formulir aktif untuk uji antarmuka. Data belum disimpan ke Google Sheets.'),
+    if(employees.isEmpty)empty('Belum ada pegawai','Tekan Tambah Pegawai untuk mencoba formulir.')
+    else ...employees.map((e)=>Card(child:ListTile(leading:const CircleAvatar(child:Icon(Icons.person)),title:Text(e.name),subtitle:Text(e.position+' • '+e.email),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>setState(()=>employees.remove(e))))))],
+    action:FilledButton.icon(onPressed:addEmployee,icon:const Icon(Icons.add),label:const Text('Tambah Pegawai')));
 
-  @override
-  Widget build(BuildContext context) => Card(child: Padding(
-    padding: const EdgeInsets.all(18),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-      Row(children: [
-        Expanded(child: Text(title, style: const TextStyle(color: Colors.black54, fontSize: 13, fontWeight: FontWeight.w600))),
-        Icon(icon, color: const Color(0xFF168C82)),
-      ]),
-      Text(value, style: const TextStyle(fontSize: 27, fontWeight: FontWeight.w800, color: Color(0xFF17324D))),
-      Text(caption, style: const TextStyle(color: Colors.black45, fontSize: 11)),
-    ]),
-  ));
+  Future<void> addEmployee()async{
+    final n=TextEditingController(),p=TextEditingController(),m=TextEditingController();
+    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('Tambah Pegawai'),content:SizedBox(width:420,child:Column(mainAxisSize:MainAxisSize.min,children:[
+      TextField(controller:n,decoration:const InputDecoration(labelText:'Nama lengkap')),
+      TextField(controller:p,decoration:const InputDecoration(labelText:'Jabatan')),
+      TextField(controller:m,decoration:const InputDecoration(labelText:'Email')),
+    ])),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Batal')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Simpan'))]));
+    if(ok==true){if(n.text.trim().isEmpty||p.text.trim().isEmpty){toast('Nama dan jabatan wajib diisi.');}else{setState(()=>employees.add(_Employee(n.text.trim(),p.text.trim(),m.text.trim())));toast('Ditambahkan sementara di sesi ini, belum tersimpan ke database.');}}
+    n.dispose();p.dispose();m.dispose();
+  }
+
+  Widget componentPage()=>shell('Komponen Gaji','Siapkan jenis tunjangan dan potongan.',
+    [notice('Jenis komponen bisa dicoba. Formula dan nominal belum diaktifkan karena aturan penggajian belum ditetapkan.'),
+    if(components.isEmpty)empty('Belum ada komponen','Tekan Tambah Komponen untuk mencoba.')
+    else ...components.map((c)=>Card(child:ListTile(leading:const Icon(Icons.tune,color:teal),title:Text(c.name),subtitle:Text(c.type+' • '+c.note),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>setState(()=>components.remove(c))))))],
+    action:FilledButton.icon(onPressed:addComponent,icon:const Icon(Icons.add),label:const Text('Tambah Komponen')));
+
+  Future<void> addComponent()async{
+    final n=TextEditingController(),note=TextEditingController();String type='Tunjangan';
+    final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,refresh)=>AlertDialog(title:const Text('Tambah Komponen Gaji'),content:SizedBox(width:420,child:Column(mainAxisSize:MainAxisSize.min,children:[
+      TextField(controller:n,decoration:const InputDecoration(labelText:'Nama komponen')),
+      DropdownButtonFormField<String>(value:type,decoration:const InputDecoration(labelText:'Jenis'),items:const [DropdownMenuItem(value:'Tunjangan',child:Text('Tunjangan')),DropdownMenuItem(value:'Potongan',child:Text('Potongan'))],onChanged:(v)=>refresh(()=>type=v??'Tunjangan')),
+      TextField(controller:note,decoration:const InputDecoration(labelText:'Catatan')),
+    ])),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Batal')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Simpan'))])));
+    if(ok==true){if(n.text.trim().isEmpty){toast('Nama komponen wajib diisi.');}else{setState(()=>components.add(_Component(n.text.trim(),type,note.text.trim())));toast('Komponen ditambahkan sementara di sesi ini.');}}
+    n.dispose();note.dispose();
+  }
+
+  Widget payrollPage()=>shell('Penggajian','Persiapan proses penggajian bulanan.',[
+    notice('Alur penggajian sudah ditampilkan, tetapi proses hitung dan penerbitan belum diaktifkan. Formula gaji, periode, absensi, tunjangan, dan potongan harus disepakati lebih dahulu.'),
+    Card(child:Padding(padding:const EdgeInsets.all(20),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      const Text('Tahapan penggajian',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
+      for(final item in ['1. Pilih periode penggajian','2. Periksa data pegawai dan komponen','3. Hitung gaji dan lakukan pemeriksaan','4. Setujui dan terbitkan slip'])ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.radio_button_unchecked,color:teal),title:Text(item)),
+    ]))),
+  ]);
+
+  Widget slipsPage()=>shell('Slip Gaji','Daftar slip dan dokumen pengesahan.',[
+    notice('Pembuatan PDF, tanda tangan bendahara, QR Code, kode unik, dan halaman verifikasi diaktifkan setelah data penggajian dan Google Drive tersambung.'),
+    empty('Belum ada slip gaji','Belum ada transaksi penggajian yang diterbitkan.'),
+  ]);
+
+  Widget reportsPage()=>shell('Laporan','Ringkasan dan laporan administrasi penggajian.',[
+    notice('Laporan mengambil data dari transaksi yang telah disahkan. Belum ada angka yang ditampilkan agar tidak menyesatkan.'),
+    for(final item in [['Rekap Pegawai','Daftar pegawai dan jabatan',Icons.people_alt_outlined],['Rekap Penggajian','Total gaji per periode',Icons.payments_outlined],['Tunjangan dan Potongan','Rincian komponen gaji',Icons.account_balance_wallet_outlined],['Daftar Slip Gaji','Status penerbitan slip',Icons.receipt_long_outlined]])
+      Card(child:ListTile(leading:Icon(item[2] as IconData,color:teal),title:Text(item[0] as String),subtitle:Text(item[1] as String),trailing:const Icon(Icons.lock_outline))),
+  ]);
+
+  Widget settingsPage()=>shell('Pengaturan','Pengaturan identitas dan koneksi sistem.',[
+    Card(child:Column(children:const [
+      ListTile(leading:Icon(Icons.school_outlined,color:teal),title:Text('Nama institusi'),subtitle:Text('SIT Qudwah')),
+      Divider(height:1),
+      ListTile(leading:Icon(Icons.storage_outlined,color:teal),title:Text('Database'),subtitle:Text('Google Sheets • belum tersambung')),
+      Divider(height:1),
+      ListTile(leading:Icon(Icons.cloud_outlined,color:teal),title:Text('Penyimpanan dokumen'),subtitle:Text('Google Drive • belum tersambung')),
+      Divider(height:1),
+      ListTile(leading:Icon(Icons.verified_user_outlined,color:teal),title:Text('Autentikasi'),subtitle:Text('Firebase Authentication • belum dikonfigurasi')),
+    ])),
+    const SizedBox(height:12),
+    notice('Akun Direktur, Bendahara, dan Karyawan serta pembatasan akses harus diatur di backend. Pengaturan akun belum dapat diubah dari layar ini.'),
+  ]);
 }
