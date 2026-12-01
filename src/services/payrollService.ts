@@ -15,7 +15,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { User } from 'firebase/auth';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
   AccessRole,
   AdminUser,
@@ -991,33 +991,43 @@ export function subscribeToEmployees(
   onData: (employees: EmployeeRecipient[]) => void,
   onError?: (err: Error) => void
 ): () => void {
-  const path = EMPLOYEES_COLLECTION;
-  const q = collection(db, EMPLOYEES_COLLECTION);
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const items: EmployeeRecipient[] = snapshot.docs.map((d) => ({
-        id: d.id,
-        ...(d.data() as Omit<EmployeeRecipient, 'id'>),
-      }));
+  let active = true;
+
+  const loadEmployees = async () => {
+    try {
+      const user = auth.currentUser;
+      if (!user) throw new Error("Sesi login tidak ditemukan. Silakan masuk kembali.");
+
+      const token = await user.getIdToken();
+      const result = await callAppsScript("daftarPegawai", token);
+      const items = (Array.isArray(result.data) ? result.data : []).map((row: Record<string, unknown>) => ({
+        id: String(row.id ?? ""),
+        ownerId: String(row.ownerId ?? ""),
+        fullName: String(row.fullName ?? ""),
+        email: String(row.email ?? ""),
+        role: row.role === "Karyawan" ? "Karyawan" : "Guru",
+        employmentStatus: row.employmentStatus === "Kontrak" ? "Kontrak" : row.employmentStatus === "Honorer" ? "Honorer" : "Tetap",
+        position: String(row.position ?? ""),
+        defaultBaseSalary: Number(row.defaultBaseSalary ?? 0),
+        defaultAllowance: Number(row.defaultAllowance ?? 0),
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+      })) as EmployeeRecipient[];
+
       items.sort((a, b) => {
-        if (a.role !== b.role) return a.role === 'Guru' ? -1 : 1;
-        return a.fullName.localeCompare(b.fullName, 'id');
+        if (a.role !== b.role) return a.role === "Guru" ? -1 : 1;
+        return a.fullName.localeCompare(b.fullName, "id");
       });
-      onData(items);
-    },
-    (error) => {
-      if (onError) {
-        try {
-          handleFirestoreError(error, OperationType.LIST, path);
-        } catch (wrapped) {
-          onError(wrapped as Error);
-        }
-      } else {
-        handleFirestoreError(error, OperationType.LIST, path);
-      }
+      if (active) onData(items);
+    } catch (error) {
+      if (active && onError) onError(error instanceof Error ? error : new Error(String(error)));
     }
-  );
+  };
+
+  void loadEmployees();
+  return () => {
+    active = false;
+  };
 }
 
 async function syncRecordsEmailForEmployee(
