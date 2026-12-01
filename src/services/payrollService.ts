@@ -557,223 +557,56 @@ export function subscribeToEmployees(onData: (employees: EmployeeRecipient[]) =>
   return () => { active = false; window.clearInterval(timer); };
 }
 
-async function syncRecordsEmailForEmployee(
-  batch: ReturnType<typeof writeBatch>,
-  employeeId: string,
-  fullName: string,
-  newEmail: string,
-  previousEmail: string
-) {
-  const recSnap = await getDocs(collection(db, PAYROLL_COLLECTION));
-  const targetNameKey = fullName.trim().toLowerCase();
 
-  recSnap.docs.forEach((recDoc) => {
-    const rec = recDoc.data() as PayrollRecord;
-    const matchById = rec.employeeId === employeeId;
-    const matchByEmail =
-      previousEmail && normalizeEmail(rec.recipientEmail) === previousEmail;
-    const matchByName =
-      !rec.employeeId &&
-      rec.employeeName.trim().toLowerCase() === targetNameKey;
 
-    if (matchById || matchByEmail || matchByName) {
-      batch.update(recDoc.ref, {
-        employeeId,
-        recipientEmail: newEmail,
-        updatedAt: serverTimestamp(),
-      });
-    }
-  });
-}
-
-export async function createEmployeeRecipient(
-  uid: string,
-  adminEmail: string,
-  payload: EmployeeInputPayload
-): Promise<EmployeeRecipient> {
-  const newRef = doc(collection(db, EMPLOYEES_COLLECTION));
-  const path = `${EMPLOYEES_COLLECTION}/${newRef.id}`;
+export async function createEmployeeRecipient(uid: string, adminEmail: string, payload: EmployeeInputPayload): Promise<EmployeeRecipient> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Sesi login tidak ditemukan.');
   const validated = buildValidatedEmployeeFields(uid, payload);
-  const addedBy = normalizeEmail(adminEmail) || BOOTSTRAP_ADMIN_EMAIL;
-
-  try {
-    const batch = writeBatch(db);
-    batch.set(newRef, {
-      ...validated,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-
-    if (validated.email) {
-      const staffRef = doc(db, STAFF_ACCESS_COLLECTION, validated.email);
-      const existingStaff = await getDoc(staffRef);
-      if (existingStaff.exists()) {
-        batch.update(staffRef, {
-          employeeId: newRef.id,
-          fullName: validated.fullName,
-          role: validated.role,
-          addedByEmail: addedBy,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        batch.set(staffRef, {
-          email: validated.email,
-          employeeId: newRef.id,
-          fullName: validated.fullName,
-          role: validated.role,
-          addedByEmail: addedBy,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-      await syncRecordsEmailForEmployee(batch, newRef.id, validated.fullName, validated.email, '');
-    }
-
-    await batch.commit();
-    return {
-      id: newRef.id,
-      ...validated,
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
+  const result = await callAppsScript('createEmployee', await user.getIdToken(), { data: validated });
+  const saved = (result.data || {}) as Partial<EmployeeRecipient>;
+  if (!saved.id) throw new Error('Server tidak mengembalikan ID pegawai.');
+  return { id: saved.id, ...validated };
 }
 
 export async function updateEmployeeRecipient(
-  uid: string,
-  adminEmail: string,
-  employeeId: string,
-  payload: EmployeeInputPayload,
+  uid: string, adminEmail: string, employeeId: string, payload: EmployeeInputPayload,
   previousEmail?: string
 ): Promise<EmployeeRecipient> {
-  const path = `${EMPLOYEES_COLLECTION}/${employeeId}`;
-  const empRef = doc(db, EMPLOYEES_COLLECTION, employeeId);
+  const user = auth.currentUser;
+  if (!user) throw new Error('Sesi login tidak ditemukan.');
   const validated = buildValidatedEmployeeFields(uid, payload);
-  const oldEmail = normalizeEmail(previousEmail);
-  const addedBy = normalizeEmail(adminEmail) || BOOTSTRAP_ADMIN_EMAIL;
-
-  try {
-    const batch = writeBatch(db);
-    batch.update(empRef, {
-      fullName: validated.fullName,
-      email: validated.email,
-      role: validated.role,
-      employmentStatus: validated.employmentStatus,
-      position: validated.position,
-      defaultBaseSalary: validated.defaultBaseSalary,
-      defaultAllowance: validated.defaultAllowance,
-      updatedAt: serverTimestamp(),
-    });
-
-    if (oldEmail && oldEmail !== validated.email) {
-      batch.delete(doc(db, STAFF_ACCESS_COLLECTION, oldEmail));
-    }
-
-    if (validated.email) {
-      const staffRef = doc(db, STAFF_ACCESS_COLLECTION, validated.email);
-      const existingStaff = await getDoc(staffRef);
-      if (existingStaff.exists()) {
-        batch.update(staffRef, {
-          employeeId,
-          fullName: validated.fullName,
-          role: validated.role,
-          addedByEmail: addedBy,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        batch.set(staffRef, {
-          email: validated.email,
-          employeeId,
-          fullName: validated.fullName,
-          role: validated.role,
-          addedByEmail: addedBy,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-    }
-
-    if (oldEmail !== validated.email || validated.email) {
-      await syncRecordsEmailForEmployee(
-        batch,
-        employeeId,
-        validated.fullName,
-        validated.email,
-        oldEmail
-      );
-    }
-
-    await batch.commit();
-    return {
-      id: employeeId,
-      ...validated,
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  const result = await callAppsScript('updateEmployee', await user.getIdToken(), { data: { id: employeeId, ...validated }});
+  const saved = (result.data || {}) as Partial<EmployeeRecipient>;
+  return { id: saved.id || employeeId, ...validated };
 }
 
-export async function deleteEmployeeRecipient(
-  employeeId: string,
-  email?: string
-): Promise<void> {
-  const path = `${EMPLOYEES_COLLECTION}/${employeeId}`;
-  const normalized = normalizeEmail(email);
-  try {
-    const batch = writeBatch(db);
-    batch.delete(doc(db, EMPLOYEES_COLLECTION, employeeId));
-    if (normalized) {
-      batch.delete(doc(db, STAFF_ACCESS_COLLECTION, normalized));
-    }
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+export async function deleteEmployeeRecipient(employeeId: string, email?: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Sesi login tidak ditemukan.');
+  await callAppsScript('deleteEmployee', await user.getIdToken(), { id: employeeId });
 }
 
 export async function importEmployeesFromRecords(
-  uid: string,
-  records: PayrollRecord[],
-  existingEmployees: EmployeeRecipient[]
+  uid: string, records: PayrollRecord[], existingEmployees: EmployeeRecipient[]
 ): Promise<number> {
-  const existingNames = new Set(
-    existingEmployees.map((e) => e.fullName.trim().toLowerCase())
-  );
-  const uniqueMap = new Map<string, EmployeeInputPayload>();
-
-  records.forEach((r) => {
+  const existingNames = new Set(existingEmployees.map(e => e.fullName.trim().toLowerCase()));
+  const unique = new Map<string, EmployeeInputPayload>();
+  records.forEach(r => {
     const key = r.employeeName.trim().toLowerCase();
-    if (!key || existingNames.has(key) || uniqueMap.has(key)) return;
-    uniqueMap.set(key, {
-      fullName: r.employeeName,
-      email: r.recipientEmail || '',
-      role: r.role,
-      employmentStatus: r.employmentStatus,
-      position: r.role === 'Guru' ? 'Guru' : 'Staf Sekolah',
-      defaultBaseSalary: r.baseSalary,
-      defaultAllowance: r.allowance,
+    if (!key || existingNames.has(key) || unique.has(key)) return;
+    unique.set(key, {
+      fullName: r.employeeName, email: r.recipientEmail || '', role: r.role,
+      employmentStatus: r.employmentStatus, position: r.role === 'Guru' ? 'Guru' : 'Staf Sekolah',
+      defaultBaseSalary: r.baseSalary, defaultAllowance: r.allowance,
     });
   });
-
-  if (uniqueMap.size === 0) return 0;
-
-  const batch = writeBatch(db);
-  uniqueMap.forEach((payload) => {
-    const ref = doc(collection(db, EMPLOYEES_COLLECTION));
-    const validated = buildValidatedEmployeeFields(uid, payload);
-    batch.set(ref, {
-      ...validated,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-  });
-
-  try {
-    await batch.commit();
-    return uniqueMap.size;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, EMPLOYEES_COLLECTION);
-  }
+  if (!unique.size) return 0;
+  const user = auth.currentUser;
+  if (!user) throw new Error('Sesi login tidak ditemukan.');
+  const items = Array.from(unique.values()).map(p => buildValidatedEmployeeFields(uid, p));
+  const result = await callAppsScript('importEmployees', await user.getIdToken(), { data: items });
+  return Number(result.data || 0);
 }
 
 export interface AdminInputPayload {
