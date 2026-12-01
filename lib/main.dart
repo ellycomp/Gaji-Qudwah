@@ -49,7 +49,7 @@ class _DashboardPageState extends State<DashboardPage> {
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        title: const Text('GAJI QU DWAh', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.1)),
+        title: const Text('GAJI QUDWAH', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.1)),
         actions: [
           const CircleAvatar(backgroundColor: Color(0xFFE5F3F1), child: Icon(Icons.person_outline, color: Color(0xFF168C82))),
           const SizedBox(width: 10),
