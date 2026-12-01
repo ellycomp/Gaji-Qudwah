@@ -1,0 +1,6 @@
+name = "gaji-qudwah-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Deploy this folder as a separate Cloudflare Worker.
+# Add secrets later through Cloudflare Dashboard; never commit credentials here.
