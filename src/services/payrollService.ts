@@ -323,245 +323,37 @@ function toMillis(val: unknown): number {
   return 0;
 }
 
-export async function ensureInitialSetup(
-  uid: string,
-  email?: string | null,
-  displayName?: string | null
-): Promise<void> {
+export async function ensureInitialSetup(uid: string, email?: string | null, displayName?: string | null): Promise<void> {
   const normalized = normalizeEmail(email);
-  const sharedSettingsRef = doc(db, SETTINGS_COLLECTION, SHARED_SETTINGS_DOC_ID);
-
-  try {
-    if (normalized === BOOTSTRAP_ADMIN_EMAIL) {
-      const adminRef = doc(db, ADMINS_COLLECTION, normalized);
-      const adminSnap = await getDoc(adminRef);
-      if (!adminSnap.exists()) {
-        await setDoc(adminRef, {
-          email: normalized,
-          fullName: sanitizeString(
-            displayName || DEFAULT_SETTINGS.treasurerName,
-            BLUEPRINT_LIMITS.EMPLOYEE_NAME_MAX,
-            DEFAULT_SETTINGS.treasurerName
-          ),
-          roleLabel: 'Admin Utama',
-          addedByEmail: normalized,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-    }
-
-    const sharedSnap = await getDoc(sharedSettingsRef);
-    if (sharedSnap.exists()) return;
-
-    const legacySettingsRef = doc(db, SETTINGS_COLLECTION, uid);
-    const legacySnap = await getDoc(legacySettingsRef);
-
-    if (legacySnap.exists()) {
-      const legacy = legacySnap.data() as Partial<SchoolSettings>;
-      await setDoc(sharedSettingsRef, {
-        ownerId: uid,
-        schoolName: sanitizeString(
-          legacy.schoolName || DEFAULT_SETTINGS.schoolName,
-          BLUEPRINT_LIMITS.SCHOOL_NAME_MAX,
-          DEFAULT_SETTINGS.schoolName
-        ),
-        treasurerName: sanitizeString(
-          legacy.treasurerName || DEFAULT_SETTINGS.treasurerName,
-          BLUEPRINT_LIMITS.TREASURER_NAME_MAX,
-          DEFAULT_SETTINGS.treasurerName
-        ),
-        foundationTreasurerName: sanitizeString(
-          legacy.foundationTreasurerName || DEFAULT_SETTINGS.foundationTreasurerName,
-          BLUEPRINT_LIMITS.FOUNDATION_TREASURER_NAME_MAX,
-          DEFAULT_SETTINGS.foundationTreasurerName
-        ),
-        foundationTreasurerNiy: sanitizeString(
-          legacy.foundationTreasurerNiy || DEFAULT_SETTINGS.foundationTreasurerNiy,
-          BLUEPRINT_LIMITS.NIY_MAX,
-          DEFAULT_SETTINGS.foundationTreasurerNiy
-        ),
-        treasurerSignatureUrl: (legacy.treasurerSignatureUrl ?? '').slice(
-          0,
-          BLUEPRINT_LIMITS.SIGNATURE_URL_MAX
-        ),
-        rateMengajar: clampNumber(
-          legacy.rateMengajar ?? DEFAULT_SETTINGS.rateMengajar,
-          0,
-          BLUEPRINT_LIMITS.MAX_RATE
-        ),
-        rateRapat: clampNumber(
-          legacy.rateRapat ?? DEFAULT_SETTINGS.rateRapat,
-          0,
-          BLUEPRINT_LIMITS.MAX_RATE
-        ),
-        seededInitialData: true,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-
-      const existingEmpSnap = await getDocs(
-        query(collection(db, EMPLOYEES_COLLECTION), limit(1))
-      );
-      if (existingEmpSnap.empty) {
-        const existingRecSnap = await getDocs(collection(db, PAYROLL_COLLECTION));
-        const empBatch = writeBatch(db);
-        if (!existingRecSnap.empty) {
-          const seenNames = new Set<string>();
-          existingRecSnap.docs.forEach((recDoc) => {
-            const r = recDoc.data() as PayrollRecord;
-            const key = (r.employeeName ?? '').trim().toLowerCase();
-            if (!key || seenNames.has(key)) return;
-            seenNames.add(key);
-            const empRef = doc(collection(db, EMPLOYEES_COLLECTION));
-            empBatch.set(empRef, {
-              ownerId: uid,
-              fullName: sanitizeString(r.employeeName, BLUEPRINT_LIMITS.EMPLOYEE_NAME_MAX, 'Pegawai Sekolah'),
-              email: '',
-              role: r.role === 'Karyawan' ? 'Karyawan' : 'Guru',
-              employmentStatus: r.employmentStatus || 'Tetap',
-              position: r.role === 'Karyawan' ? 'Staf Sekolah' : 'Guru',
-              defaultBaseSalary: r.employmentStatus === 'Tetap' ? clampNumber(r.baseSalary, 0, BLUEPRINT_LIMITS.MAX_COMPONENT) : 0,
-              defaultAllowance: clampNumber(r.allowance, 0, BLUEPRINT_LIMITS.MAX_COMPONENT),
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
-          });
-        } else {
-          getInitialSampleEmployees(uid).forEach((emp, index) => {
-            const empRef = doc(collection(db, EMPLOYEES_COLLECTION), `emp_${uid.slice(0, 12)}_${index + 1}`);
-            empBatch.set(empRef, {
-              ...emp,
-              email: '',
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
-          });
-        }
-        await empBatch.commit();
-      }
-      return;
-    }
-
-    const batch = writeBatch(db);
-    const treasurerName = sanitizeString(
-      displayName || DEFAULT_SETTINGS.treasurerName,
-      BLUEPRINT_LIMITS.TREASURER_NAME_MAX,
-      DEFAULT_SETTINGS.treasurerName
-    );
-
-    const initialSettings: SchoolSettings = {
-      ownerId: uid,
-      schoolName: DEFAULT_SETTINGS.schoolName,
-      treasurerName,
-      foundationTreasurerName: DEFAULT_SETTINGS.foundationTreasurerName,
-      foundationTreasurerNiy: DEFAULT_SETTINGS.foundationTreasurerNiy,
-      treasurerSignatureUrl: '',
-      rateMengajar: DEFAULT_SETTINGS.rateMengajar,
-      rateRapat: DEFAULT_SETTINGS.rateRapat,
-      seededInitialData: true,
-    };
-
-    batch.set(sharedSettingsRef, {
-      ...initialSettings,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-
-    const samples = getInitialSampleRecords(uid);
-    samples.forEach((item, index) => {
-      const recordRef = doc(collection(db, PAYROLL_COLLECTION), `seed_${uid.slice(0, 12)}_${index + 1}`);
-      const code = item.verificationCode || buildFallbackVerificationCode(recordRef.id, item.periodMonth);
-      batch.set(recordRef, {
-        ...item,
-        verificationCode: code,
-        driveLink: '',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      const verRef = doc(db, SLIP_VERIFICATIONS_COLLECTION, code);
-      batch.set(verRef, {
-        ...buildSlipVerificationPayload({
-          verificationCode: code,
-          slipId: recordRef.id,
-          employeeName: item.employeeName,
-          role: item.role,
-          employmentStatus: item.employmentStatus,
-          periodMonth: item.periodMonth,
-          dateLabel: item.dateLabel,
-          totalPay: item.totalPay,
-          status: item.status,
-          driveLink: '',
-          settings: initialSettings,
-        }),
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    });
-
-    const sampleEmployees = getInitialSampleEmployees(uid);
-    sampleEmployees.forEach((emp, index) => {
-      const empRef = doc(collection(db, EMPLOYEES_COLLECTION), `emp_${uid.slice(0, 12)}_${index + 1}`);
-      batch.set(empRef, {
-        ...emp,
-        email: '',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    });
-
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `${SETTINGS_COLLECTION}/${SHARED_SETTINGS_DOC_ID}`);
-  }
+  if (normalized !== BOOTSTRAP_ADMIN_EMAIL) return;
+  const user = auth.currentUser;
+  if (!user) throw new Error('Sesi login tidak ditemukan. Silakan masuk kembali.');
+  await callAppsScript('sinkronisasiDataAwal', await user.getIdToken(), { displayName: displayName || '' });
 }
 
-export function subscribeToSettings(
-  uid: string,
-  onData: (settings: SchoolSettings) => void,
-  onError?: (err: Error) => void
-): () => void {
-  const path = `${SETTINGS_COLLECTION}/${SHARED_SETTINGS_DOC_ID}`;
-  const settingsRef = doc(db, SETTINGS_COLLECTION, SHARED_SETTINGS_DOC_ID);
-  return onSnapshot(
-    settingsRef,
-    (snap) => {
-      if (snap.exists()) {
-        const data = snap.data() as SchoolSettings;
-        onData({
-          ...data,
-          foundationTreasurerName:
-            data.foundationTreasurerName || DEFAULT_SETTINGS.foundationTreasurerName,
-          foundationTreasurerNiy:
-            data.foundationTreasurerNiy || DEFAULT_SETTINGS.foundationTreasurerNiy,
-          treasurerSignatureUrl: data.treasurerSignatureUrl || '',
-        });
-      } else {
-        onData({
-          ownerId: uid,
-          schoolName: DEFAULT_SETTINGS.schoolName,
-          treasurerName: DEFAULT_SETTINGS.treasurerName,
-          foundationTreasurerName: DEFAULT_SETTINGS.foundationTreasurerName,
-          foundationTreasurerNiy: DEFAULT_SETTINGS.foundationTreasurerNiy,
-          treasurerSignatureUrl: '',
-          rateMengajar: DEFAULT_SETTINGS.rateMengajar,
-          rateRapat: DEFAULT_SETTINGS.rateRapat,
-          seededInitialData: false,
-        });
-      }
-    },
-    (error) => {
-      if (onError) {
-        try {
-          handleFirestoreError(error, OperationType.GET, path);
-        } catch (wrapped) {
-          onError(wrapped as Error);
-        }
-      } else {
-        handleFirestoreError(error, OperationType.GET, path);
-      }
-    }
-  );
+export function subscribeToSettings(uid: string, onData: (settings: SchoolSettings) => void, onError?: (err: Error) => void): () => void {
+  let active = true;
+  const load = async () => {
+    try {
+      const user = auth.currentUser;
+      if (!user) throw new Error('Sesi login tidak ditemukan.');
+      const result = await callAppsScript('getSettings', await user.getIdToken());
+      const d = (result.data || {}) as Partial<SchoolSettings>;
+      if (active) onData({
+        ownerId: uid, schoolName: d.schoolName || DEFAULT_SETTINGS.schoolName,
+        treasurerName: d.treasurerName || DEFAULT_SETTINGS.treasurerName,
+        foundationTreasurerName: d.foundationTreasurerName || DEFAULT_SETTINGS.foundationTreasurerName,
+        foundationTreasurerNiy: d.foundationTreasurerNiy || DEFAULT_SETTINGS.foundationTreasurerNiy,
+        treasurerSignatureUrl: d.treasurerSignatureUrl || '',
+        rateMengajar: Number(d.rateMengajar ?? DEFAULT_SETTINGS.rateMengajar),
+        rateRapat: Number(d.rateRapat ?? DEFAULT_SETTINGS.rateRapat),
+        seededInitialData: Boolean(d.seededInitialData), updatedAt: d.updatedAt,
+      });
+    } catch (e) { if (active) onError?.(e instanceof Error ? e : new Error(String(e))); }
+  };
+  void load();
+  const timer = window.setInterval(load, 15000);
+  return () => { active = false; window.clearInterval(timer); };
 }
 
 function sortPayrollRecords(items: PayrollRecord[]): PayrollRecord[] {
@@ -574,67 +366,36 @@ function sortPayrollRecords(items: PayrollRecord[]): PayrollRecord[] {
   });
 }
 
-export function subscribeToPayrollRecords(
-  onData: (records: PayrollRecord[]) => void,
-  onError?: (err: Error) => void
-): () => void {
-  const path = PAYROLL_COLLECTION;
-  const q = collection(db, PAYROLL_COLLECTION);
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const items: PayrollRecord[] = snapshot.docs.map((d) => ({
-        id: d.id,
-        ...(d.data() as Omit<PayrollRecord, 'id'>),
-      }));
-      onData(sortPayrollRecords(items));
-    },
-    (error) => {
-      if (onError) {
-        try {
-          handleFirestoreError(error, OperationType.LIST, path);
-        } catch (wrapped) {
-          onError(wrapped as Error);
-        }
-      } else {
-        handleFirestoreError(error, OperationType.LIST, path);
-      }
-    }
-  );
+export function subscribeToPayrollRecords(onData: (records: PayrollRecord[]) => void, onError?: (err: Error) => void): () => void {
+  let active = true;
+  const load = async () => {
+    try {
+      const user = auth.currentUser;
+      if (!user) throw new Error('Sesi login tidak ditemukan.');
+      const result = await callAppsScript('listPayroll', await user.getIdToken());
+      const items = (Array.isArray(result.data) ? result.data : []) as PayrollRecord[];
+      if (active) onData(sortPayrollRecords(items));
+    } catch (e) { if (active) onError?.(e instanceof Error ? e : new Error(String(e))); }
+  };
+  void load();
+  const timer = window.setInterval(load, 15000);
+  return () => { active = false; window.clearInterval(timer); };
 }
 
-export function subscribeToMyPayrollRecords(
-  email: string,
-  onData: (records: PayrollRecord[]) => void,
-  onError?: (err: Error) => void
-): () => void {
-  const normalized = normalizeEmail(email);
-  const path = `${PAYROLL_COLLECTION}?recipientEmail=${normalized}`;
-  const q = query(
-    collection(db, PAYROLL_COLLECTION),
-    where('recipientEmail', '==', normalized)
-  );
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const items: PayrollRecord[] = snapshot.docs.map((d) => ({
-        id: d.id,
-        ...(d.data() as Omit<PayrollRecord, 'id'>),
-      }));
-      onData(sortPayrollRecords(items));
-    },
-    (error) => {
-      if (onError) {
-        try {
-          handleFirestoreError(error, OperationType.LIST, path);
-        } catch (wrapped) {
-          onError(wrapped as Error);
-        }
-      } else {
-        handleFirestoreError(error, OperationType.LIST, path);
-      }
-    }
-  );
+export function subscribeToMyPayrollRecords(email: string, onData: (records: PayrollRecord[]) => void, onError?: (err: Error) => void): () => void {
+  let active = true;
+  const load = async () => {
+    try {
+      const user = auth.currentUser;
+      if (!user) throw new Error('Sesi login tidak ditemukan.');
+      const result = await callAppsScript('listMyPayroll', await user.getIdToken());
+      const items = (Array.isArray(result.data) ? result.data : []) as PayrollRecord[];
+      if (active) onData(sortPayrollRecords(items));
+    } catch (e) { if (active) onError?.(e instanceof Error ? e : new Error(String(e))); }
+  };
+  void load();
+  const timer = window.setInterval(load, 15000);
+  return () => { active = false; window.clearInterval(timer); };
 }
 
 export async function updateTariffSettings(
