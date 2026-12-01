@@ -28,12 +28,20 @@ function doGet(e) {
   }
   try {
     const result = route_(p);
-    return ContentService.createTextOutput(cb + "(" + JSON.stringify(result) + ");")
+    return ContentService.createTextOutput(cb + "(" + jsonpSafe_(result) + ");")
       .setMimeType(ContentService.MimeType.JAVASCRIPT);
   } catch (err) {
-    return ContentService.createTextOutput(cb + "(" + JSON.stringify({ok:false,message:err.message}) + ");")
+    return ContentService.createTextOutput(cb + "(" + jsonpSafe_({ok:false,message:err.message}) + ");")
       .setMimeType(ContentService.MimeType.JAVASCRIPT);
   }
+}
+function jsonpSafe_(value) {
+  return JSON.stringify(value)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\\u2028/g, "\\u2028")
+    .replace(/\\u2029/g, "\\u2029");
 }
 function doPost(e) {
   try {
@@ -50,7 +58,12 @@ function route_(p) {
   if (action === "getSlipVerification") {
     const code = String(p.code || "").trim().toUpperCase();
     if (!/^[A-Z0-9-]{8,40}$/.test(code)) return {ok:true,data:null};
-    return {ok:true,data:findBy_("VERIFIKASI_SLIP","verificationCode",code)};
+    const row=findBy_("VERIFIKASI_SLIP","verificationCode",code);
+    if (!row) return {ok:true,data:null};
+    // Public QR page receives only fields it actually displays.
+    const fields=["verificationCode","slipId","employeeName","role","employmentStatus","periodMonth","dateLabel","totalPay","status","schoolName","foundationTreasurerName","foundationTreasurerNiy","driveLink","hasManualSignature","treasurerSignatureUrl"];
+    const safe={}; fields.forEach(k=>safe[k]=row[k]===undefined?"":row[k]);
+    return {ok:true,data:safe};
   }
   const user = verifyFirebaseToken_(String(p.token || ""));
   if (!user) throw new Error("Token Firebase tidak valid atau kedaluwarsa.");
