@@ -67,9 +67,12 @@ function route_(p) {
   }
   if (!admin && !findBy_("AKSES_PEGAWAI","email",email)) throw new Error("Akses ditolak.");
   const staff = admin ? null : findBy_("AKSES_PEGAWAI","email",email);
-  const isAdminOnly = ["sinkronisasiDataAwal","daftarPegawai","listPayroll","listEmployees","listAdmins","saveSettings","createPayroll","updatePayroll","deletePayroll","createEmployee","updateEmployee","deleteEmployee","importEmployees","saveAdmin","deleteAdmin","updateAdmin","syncSlipVerification"].includes(action);
+  const isAdminOnly = ["uploadSignatureStart","uploadSignatureChunk","uploadSignatureFinish","sinkronisasiDataAwal","daftarPegawai","listPayroll","listEmployees","listAdmins","saveSettings","createPayroll","updatePayroll","deletePayroll","createEmployee","updateEmployee","deleteEmployee","importEmployees","saveAdmin","deleteAdmin","updateAdmin","syncSlipVerification"].includes(action);
   if (isAdminOnly && !admin) throw new Error("Hanya admin yang dapat melakukan tindakan ini.");
   switch (action) {
+    case "uploadSignatureStart": return {ok:true,data:startSignatureUpload_(String(p.mime||""),Number(p.totalChunks||0))};
+    case "uploadSignatureChunk": return {ok:true,data:storeSignatureChunk_(String(p.uploadId||""),Number(p.index),String(p.chunk||""))};
+    case "uploadSignatureFinish": return {ok:true,data:finishSignatureUpload_(String(p.uploadId||""),Number(p.totalChunks||0))};
     case "sinkronisasiDataAwal": return {ok:true,data:setupDatabase()};
     case "daftarPegawai": case "listEmployees": return {ok:true,data:all_("PEGAWAI")};
     case "listAdmins": return {ok:true,data:all_("ADMIN")};
@@ -91,6 +94,51 @@ function route_(p) {
     default: throw new Error("Aksi tidak dikenal: " + action);
   }
 }
+/**
+ * Temporary chunks are stored in Script Properties because JSONP GET URLs
+ * must remain short. The final image is created in the script owner's Drive.
+ */
+function startSignatureUpload_(mime,totalChunks) {
+  if (!["image/png","image/jpeg","image/webp"].includes(mime)) throw new Error("Format tanda tangan tidak didukung.");
+  if (!Number.isInteger(totalChunks) || totalChunks<1 || totalChunks>40) throw new Error("Jumlah bagian gambar tidak valid.");
+  const id=Utilities.getUuid().replace(/-/g,"");
+  const props=PropertiesService.getScriptProperties();
+  props.setProperty("SIG_META_"+id,JSON.stringify({mime,totalChunks,createdAt:Date.now()}));
+  return {uploadId:id};
+}
+function storeSignatureChunk_(id,index,chunk) {
+  if (!/^[a-f0-9]{32}$/.test(id) || !Number.isInteger(index) || index<0 || index>=40 || !chunk || chunk.length>4000) throw new Error("Bagian gambar tidak valid.");
+  const props=PropertiesService.getScriptProperties();
+  const meta=props.getProperty("SIG_META_"+id);
+  if (!meta) throw new Error("Sesi unggah tanda tangan tidak ditemukan atau kedaluwarsa.");
+  const info=JSON.parse(meta);
+  if (index>=info.totalChunks) throw new Error("Nomor bagian gambar tidak sesuai.");
+  props.setProperty("SIG_CHUNK_"+id+"_"+index,chunk);
+  return true;
+}
+function finishSignatureUpload_(id,totalChunks) {
+  if (!/^[a-f0-9]{32}$/.test(id)) throw new Error("ID unggahan tidak valid.");
+  const props=PropertiesService.getScriptProperties();
+  const metaKey="SIG_META_"+id, meta=props.getProperty(metaKey);
+  if (!meta) throw new Error("Sesi unggah tanda tangan tidak ditemukan atau kedaluwarsa.");
+  const info=JSON.parse(meta);
+  if (totalChunks!==info.totalChunks) throw new Error("Jumlah bagian gambar tidak cocok.");
+  let base64="";
+  for(let i=0;i<info.totalChunks;i++) {
+    const part=props.getProperty("SIG_CHUNK_"+id+"_"+i);
+    if (!part) throw new Error("Bagian gambar nomor "+(i+1)+" belum diterima.");
+    base64+=part;
+  }
+  if (base64.length>80000 || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) throw new Error("Data gambar tanda tangan tidak valid atau terlalu besar.");
+  const ext=info.mime==="image/jpeg"?"jpg":info.mime==="image/webp"?"webp":"png";
+  const bytes=Utilities.base64Decode(base64);
+  const file=DriveApp.createFile(Utilities.newBlob(bytes,info.mime,"TTD-Qudwah-"+id+"."+ext));
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK,DriveApp.Permission.VIEW);
+  for(let i=0;i<info.totalChunks;i++) props.deleteProperty("SIG_CHUNK_"+id+"_"+i);
+  props.deleteProperty(metaKey);
+  return {url:file.getUrl(),fileId:file.getId()};
+}
+
 function parse_(v) { if (typeof v === "string") { try { return JSON.parse(v); } catch (_) {} } return v || {}; }
 function verifyFirebaseToken_(token) {
   if (!token) return null;
