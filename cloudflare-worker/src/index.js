@@ -1,12 +1,13 @@
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
-  "cache-control": "no-store"
+  "cache-control": "no-store",
+  "x-gaji-qudwah-worker": "active"
 };
 
-function json(data, status = 200, extraHeaders = {}) {
-  return new Response(JSON.stringify(data), {
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data, null, 2), {
     status,
-    headers: { ...JSON_HEADERS, ...extraHeaders }
+    headers: JSON_HEADERS
   });
 }
 
@@ -26,17 +27,18 @@ export default {
       });
     }
 
-    if (request.method === "GET" && url.pathname === "/health") {
+    // Temporary diagnostic: return a clear health response at both
+    // / and /health so we can confirm which Worker version receives traffic.
+    if (request.method === "GET") {
       return json({
         ok: true,
         service: "gaji-qudwah-api",
-        status: "scaffold",
-        message: "Worker aktif. Integrasi Firebase dan Google Sheets belum diaktifkan."
+        status: "worker-active",
+        path: url.pathname,
+        message: "Cloudflare Worker aktif. Integrasi Firebase dan Google Sheets belum diaktifkan."
       });
     }
 
-    // Fail closed until Firebase token verification, role checks,
-    // and Google Sheets access are implemented and configured.
     return json({
       ok: false,
       error: "API belum dikonfigurasi."
