@@ -605,10 +605,10 @@ export async function addAdminUser(currentAdminEmail: string, payload: AdminInpu
   if (!normalized || normalized.length > BLUEPRINT_LIMITS.EMAIL_MAX || !BLUEPRINT_LIMITS.EMAIL_PATTERN.test(normalized)) throw new Error('Format alamat email Google tidak valid.');
   const fullName = sanitizeString(payload.fullName, BLUEPRINT_LIMITS.EMPLOYEE_NAME_MAX, 'Admin Sekolah');
   const roleLabel = sanitizeString(payload.roleLabel, BLUEPRINT_LIMITS.ADMIN_ROLE_MAX, 'Admin');
-  const signatureUrl = await persistSignatureUrl((payload.signatureUrl ?? '').trim(), await user.getIdToken());
   const user = auth.currentUser;
   if (!user) throw new Error('Sesi login tidak ditemukan.');
   const token = await user.getIdToken();
+  const signatureUrl = await persistSignatureUrl((payload.signatureUrl ?? '').trim(), token);
   await callAppsScript('saveAdmin', token, { data: { email: normalized, fullName, roleLabel, signatureUrl }});
   if (payload.useAsQrSignature && signatureUrl) await callAppsScript('saveSettings', token, { data: { treasurerSignatureUrl: signatureUrl }});
   return { id: normalized, email: normalized, fullName, roleLabel, signatureUrl, addedByEmail: normalizeEmail(currentAdminEmail) };
