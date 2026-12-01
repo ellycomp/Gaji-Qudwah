@@ -1,6 +1,7 @@
 import { jsPDF } from 'jspdf';
 import { SCHOOL_LOGO_DATA_URL } from '../assets/schoolLogo';
 import {
+  buildFallbackVerificationCode,
   DEFAULT_SETTINGS,
   formatPeriodMonthLong,
   formatRupiah,
@@ -8,6 +9,7 @@ import {
   PayrollRecord,
   SchoolSettings,
 } from '../types/payroll';
+import { generateElectronicSignatureQrDataUrl } from './qrSignature';
 
 function getFoundationSignatory(settings: SchoolSettings) {
   return {
@@ -17,6 +19,7 @@ function getFoundationSignatory(settings: SchoolSettings) {
     niy:
       settings.foundationTreasurerNiy?.trim() ||
       DEFAULT_SETTINGS.foundationTreasurerNiy,
+    signatureUrl: settings.treasurerSignatureUrl?.trim() || '',
   };
 }
 
@@ -25,7 +28,10 @@ function drawSignatureBlock(
   sigX: number,
   y: number,
   dateLabel: string,
-  settings: SchoolSettings
+  settings: SchoolSettings,
+  qrDataUrl?: string,
+  verificationCode?: string,
+  hasDriveLink?: boolean
 ) {
   const signatory = getFoundationSignatory(settings);
 
@@ -35,10 +41,66 @@ function drawSignatureBlock(
   doc.text(`Sungai Rengit, ${dateLabel}`, sigX, y);
   doc.text('Bendahara Yayasan,', sigX, y + 5);
 
+  if (qrDataUrl && verificationCode) {
+    // Electronic Signature Block: QR Code + Manual Signature + Unique System Code
+    try {
+      doc.addImage(qrDataUrl, 'PNG', sigX, y + 7.5, 22, 22);
+    } catch {
+      // Fallback if QR rendering fails
+    }
+
+    if (signatory.signatureUrl) {
+      try {
+        doc.addImage(signatory.signatureUrl, 'PNG', sigX + 24, y + 10, 32, 13);
+      } catch {
+        // Skip signature overlay if invalid
+      }
+    }
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7);
+    doc.setTextColor(0, 94, 164);
+    doc.text('TTE TERVERIFIKASI', sigX + 24, y + 25.5);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.8);
+    doc.setTextColor(64, 71, 82);
+    doc.text(`Kode: ${verificationCode}`, sigX + 24, y + 29);
+    if (hasDriveLink) {
+      doc.text('Drive Slip Tertaut', sigX + 24, y + 32.2);
+    }
+
+    const nameY = y + 37;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(11, 28, 48);
+    doc.text(signatory.name, sigX, nameY);
+
+    const nameWidth = doc.getTextWidth(signatory.name);
+    doc.setDrawColor(11, 28, 48);
+    doc.setLineWidth(0.3);
+    doc.line(sigX, nameY + 1.2, sigX + nameWidth, nameY + 1.2);
+    doc.setLineWidth(0.2);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(64, 71, 82);
+    doc.text(`NIY. ${signatory.niy}`, sigX, nameY + 5.5);
+    return;
+  }
+
+  // Monthly recap signature (with manual signature image if uploaded)
+  if (signatory.signatureUrl) {
+    try {
+      doc.addImage(signatory.signatureUrl, 'PNG', sigX, y + 7, 36, 15);
+    } catch {
+      // Skip invalid image
+    }
+  }
+
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
   doc.setTextColor(11, 28, 48);
-  const nameY = y + 25;
+  const nameY = y + 26;
   doc.text(signatory.name, sigX, nameY);
 
   const nameWidth = doc.getTextWidth(signatory.name);
@@ -62,14 +124,23 @@ function fitText(doc: jsPDF, text: string, maxWidth: number): string {
   return `${trimmed}...`;
 }
 
-export function downloadPayslipPdf(
+export async function downloadPayslipPdf(
   record: PayrollRecord,
   settings: SchoolSettings
-): void {
+): Promise<void> {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const margin = 18;
   let y = 20;
+
+  const verificationCode =
+    record.verificationCode?.trim() ||
+    buildFallbackVerificationCode(record.id, record.periodMonth);
+
+  const qrDataUrl = await generateElectronicSignatureQrDataUrl({
+    verificationCode,
+    manualSignatureUrl: settings.treasurerSignatureUrl,
+  });
 
   // Header band
   doc.setFillColor(0, 94, 164);
@@ -94,7 +165,7 @@ export function downloadPayslipPdf(
   doc.setTextColor(64, 71, 82);
   doc.text('SLIP PEMBAYARAN GAJI & HONORARIUM', margin + 22, y + 11);
 
-  // Status badge text on right
+  // Status & Unique Code on right
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
   doc.setTextColor(
@@ -102,7 +173,13 @@ export function downloadPayslipPdf(
     record.status === 'Lunas' ? 110 : 76,
     record.status === 'Lunas' ? 28 : 0
   );
-  doc.text(`STATUS: ${record.status.toUpperCase()}`, pageWidth - margin, y + 8, {
+  doc.text(`STATUS: ${record.status.toUpperCase()}`, pageWidth - margin, y + 5.5, {
+    align: 'right',
+  });
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(64, 71, 82);
+  doc.text(`No. Slip: ${verificationCode}`, pageWidth - margin, y + 11, {
     align: 'right',
   });
 
@@ -202,17 +279,51 @@ export function downloadPayslipPdf(
     align: 'right',
   });
 
-  y += 28;
+  y += 24;
 
-  // Signature area — Bendahara Yayasan
-  const sigX = pageWidth - margin - 64;
-  drawSignatureBlock(doc, sigX, y, record.dateLabel, settings);
+  // Left verification instructions box + Right Electronic Signature (QR + Manual Signature)
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(203, 213, 225);
+  doc.roundedRect(margin, y, 88, 36, 2.5, 2.5, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(0, 94, 164);
+  doc.text('Verifikasi Tanda Tangan Elektronik', margin + 4, y + 7);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.8);
+  doc.setTextColor(64, 71, 82);
+  doc.text(`No. Unik Slip: ${verificationCode}`, margin + 4, y + 13);
+  doc.text('Pindai QR Code di sebelah kanan untuk', margin + 4, y + 19);
+  doc.text('memverifikasi keaslian slip gaji dan', margin + 4, y + 23.5);
+  doc.text('mengakses tautan arsip Google Drive.', margin + 4, y + 28);
+  if (record.driveLink) {
+    doc.setTextColor(0, 110, 28);
+    doc.text('Status: Arsip Google Drive Tertaut', margin + 4, y + 33);
+  }
+
+  const sigX = pageWidth - margin - 68;
+  drawSignatureBlock(
+    doc,
+    sigX,
+    y,
+    record.dateLabel,
+    settings,
+    qrDataUrl,
+    verificationCode,
+    Boolean(record.driveLink)
+  );
 
   // Footer
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(112, 119, 131);
-  doc.text(`Dicetak melalui GajiKu Sekolah • ${schoolName}`, margin, 280);
+  doc.text(
+    `Dicetak melalui GajiKu Sekolah • ${schoolName} • Kode Verifikasi: ${verificationCode}`,
+    margin,
+    282
+  );
 
   const safeName = record.employeeName
     .replace(/[^a-zA-Z0-9]+/g, '_')
@@ -515,8 +626,8 @@ export function downloadMonthlyRecapPdf(
 
   y += totalRowHeight + 10;
 
-  // Signature area — ensure enough space for signature block (~38mm)
-  if (y + 38 > pageHeight - 14) {
+  // Signature area — ensure enough space for signature block (~40mm)
+  if (y + 40 > pageHeight - 14) {
     doc.addPage();
     y = drawPageHeader(true) + 4;
   }

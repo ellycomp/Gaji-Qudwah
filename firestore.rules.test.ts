@@ -5,6 +5,7 @@
 
 export interface MockAuth {
   uid: string;
+  email?: string;
   emailVerified: boolean;
 }
 
@@ -21,6 +22,8 @@ export interface DirtyDozenCase {
 
 const VALID_PAYROLL_BASE: Record<string, unknown> = {
   ownerId: 'u1',
+  employeeId: 'emp1',
+  recipientEmail: 'guru@school.id',
   employeeName: 'Siti Rahmawati, S.Pd',
   role: 'Guru',
   employmentStatus: 'Tetap',
@@ -36,6 +39,8 @@ const VALID_PAYROLL_BASE: Record<string, unknown> = {
   periodMonth: '2026-11',
   dateLabel: '28 Nov 2026',
   status: 'Draft',
+  verificationCode: 'GKS-202611-AB12CD',
+  driveLink: '',
   createdAt: 'REQUEST_TIME',
   updatedAt: 'REQUEST_TIME',
 };
@@ -52,7 +57,7 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
   },
   {
     name: '2. Unverified Email Write',
-    auth: { uid: 'u1', emailVerified: false },
+    auth: { uid: 'u1', email: 'ellysumantri86@gmail.com', emailVerified: false },
     operation: 'create',
     path: '/payrollRecords/rec1',
     docId: 'rec1',
@@ -61,7 +66,7 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
   },
   {
     name: '3. Cross-Tenant Identity Spoofing',
-    auth: { uid: 'u1', emailVerified: true },
+    auth: { uid: 'u1', email: 'ellysumantri86@gmail.com', emailVerified: true },
     operation: 'create',
     path: '/payrollRecords/rec1',
     docId: 'rec1',
@@ -69,17 +74,17 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
     expected: 'PERMISSION_DENIED',
   },
   {
-    name: '4. Cross-Tenant Read',
-    auth: { uid: 'u2', emailVerified: true },
+    name: '4. Cross-Employee Slip Read',
+    auth: { uid: 'u2', email: 'other.guru@school.id', emailVerified: true },
     operation: 'get',
     path: '/payrollRecords/rec1',
     docId: 'rec1',
-    existing: { ...VALID_PAYROLL_BASE, ownerId: 'u1' },
+    existing: { ...VALID_PAYROLL_BASE, ownerId: 'u1', recipientEmail: 'guru@school.id' },
     expected: 'PERMISSION_DENIED',
   },
   {
     name: '5. Shadow Field Injection on Create',
-    auth: { uid: 'u1', emailVerified: true },
+    auth: { uid: 'u1', email: 'ellysumantri86@gmail.com', emailVerified: true },
     operation: 'create',
     path: '/payrollRecords/rec1',
     docId: 'rec1',
@@ -88,10 +93,10 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
   },
   {
     name: '6. Shadow Field Injection on Update',
-    auth: { uid: 'u1', emailVerified: true },
+    auth: { uid: 'u1', email: 'ellysumantri86@gmail.com', emailVerified: true },
     operation: 'update',
-    path: '/schoolSettings/u1',
-    docId: 'u1',
+    path: '/schoolSettings/default',
+    docId: 'default',
     existing: {
       ownerId: 'u1',
       schoolName: 'SIT Qudwah Sungai Rengit',
@@ -117,7 +122,7 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
   },
   {
     name: '7. Client Timestamp Forgery',
-    auth: { uid: 'u1', emailVerified: true },
+    auth: { uid: 'u1', email: 'ellysumantri86@gmail.com', emailVerified: true },
     operation: 'create',
     path: '/payrollRecords/rec1',
     docId: 'rec1',
@@ -126,7 +131,7 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
   },
   {
     name: '8. Immortal Field Mutation (ownerId)',
-    auth: { uid: 'u1', emailVerified: true },
+    auth: { uid: 'u1', email: 'ellysumantri86@gmail.com', emailVerified: true },
     operation: 'update',
     path: '/payrollRecords/rec1',
     docId: 'rec1',
@@ -136,7 +141,7 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
   },
   {
     name: '9. Resource Exhaustion (Oversized Name / ID)',
-    auth: { uid: 'u1', emailVerified: true },
+    auth: { uid: 'u1', email: 'ellysumantri86@gmail.com', emailVerified: true },
     operation: 'create',
     path: '/payrollRecords/' + 'a'.repeat(150),
     docId: 'a'.repeat(150),
@@ -145,7 +150,7 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
   },
   {
     name: '10. Negative Salary & Invalid Role Enum',
-    auth: { uid: 'u1', emailVerified: true },
+    auth: { uid: 'u1', email: 'ellysumantri86@gmail.com', emailVerified: true },
     operation: 'create',
     path: '/payrollRecords/rec1',
     docId: 'rec1',
@@ -153,8 +158,8 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
     expected: 'PERMISSION_DENIED',
   },
   {
-    name: '11. Terminal State Bypass (Modifying Lunas Slip)',
-    auth: { uid: 'u1', emailVerified: true },
+    name: '11. Terminal State Bypass (Modifying Lunas Slip Total)',
+    auth: { uid: 'u1', email: 'ellysumantri86@gmail.com', emailVerified: true },
     operation: 'update',
     path: '/payrollRecords/rec1',
     docId: 'rec1',
@@ -163,36 +168,25 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
     expected: 'PERMISSION_DENIED',
   },
   {
-    name: '12. Blanket List Query Scraping',
-    auth: { uid: 'u2', emailVerified: true },
+    name: '12. Blanket List Query Scraping on SlipVerifications',
+    auth: null,
     operation: 'list',
-    path: '/payrollRecords',
+    path: '/slipVerifications',
     docId: '',
-    existing: { ...VALID_PAYROLL_BASE, ownerId: 'u1' },
     expected: 'PERMISSION_DENIED',
   },
   {
-    name: '13. Cross-Tenant Employee Recipient Spoof',
-    auth: { uid: 'u1', emailVerified: true },
+    name: '13. Staff Member Attempting to Create PayrollRecord',
+    auth: { uid: 'guru1', email: 'guru@school.id', emailVerified: true },
     operation: 'create',
-    path: '/employees/emp1',
-    docId: 'emp1',
-    incoming: {
-      ownerId: 'u2',
-      fullName: 'Guru Baru',
-      role: 'Guru',
-      employmentStatus: 'Tetap',
-      position: 'Guru Kelas',
-      defaultBaseSalary: 2000000,
-      defaultAllowance: 500000,
-      createdAt: 'REQUEST_TIME',
-      updatedAt: 'REQUEST_TIME',
-    },
+    path: '/payrollRecords/rec2',
+    docId: 'rec2',
+    incoming: { ...VALID_PAYROLL_BASE, ownerId: 'guru1' },
     expected: 'PERMISSION_DENIED',
   },
   {
     name: '14. Non-Admin Unauthorized List of Admins',
-    auth: { uid: 'stranger', emailVerified: true },
+    auth: { uid: 'guru1', email: 'guru@school.id', emailVerified: true },
     operation: 'list',
     path: '/admins',
     docId: '',
@@ -200,7 +194,7 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
   },
   {
     name: '15. Delete Bootstrapped Primary Admin',
-    auth: { uid: 'u1', emailVerified: true },
+    auth: { uid: 'u1', email: 'ellysumantri86@gmail.com', emailVerified: true },
     operation: 'delete',
     path: '/admins/ellysumantri86@gmail.com',
     docId: 'ellysumantri86@gmail.com',

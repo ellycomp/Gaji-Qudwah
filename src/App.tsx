@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
-import { Calculator, History, Home, Settings, Users } from 'lucide-react';
+import { Calculator, History, Home, LogOut, Settings, Users } from 'lucide-react';
 import { SCHOOL_LOGO_DATA_URL } from './assets/schoolLogo';
 import { AdminFormModal } from './components/AdminFormModal';
 import { BerandaView } from './components/BerandaView';
@@ -12,6 +12,7 @@ import { LoginScreen } from './components/LoginScreen';
 import { PegawaiView } from './components/PegawaiView';
 import { PengaturanView } from './components/PengaturanView';
 import { RiwayatView } from './components/RiwayatView';
+import { VerifySlipView } from './components/VerifySlipView';
 import { auth, googleProvider } from './lib/firebase';
 import {
   addAdminUser,
@@ -23,20 +24,24 @@ import {
   deletePayrollRecord,
   EmployeeInputPayload,
   ensureInitialSetup,
+  ensureSlipVerificationSynced,
   importEmployeesFromRecords,
   PayrollInputPayload,
   subscribeToAdmins,
   subscribeToEmployees,
+  subscribeToMyPayrollRecords,
   subscribeToPayrollRecords,
   subscribeToSettings,
   updateAdminUser,
   updateDraftPayrollRecord,
   updateEmployeeRecipient,
+  updatePayrollElectronicSignatureMeta,
   updateSchoolProfile,
   updateTariffSettings,
-  verifyAdminAccess,
+  verifyUserAccess,
 } from './services/payrollService';
 import {
+  AccessRole,
   AdminUser,
   DEFAULT_SETTINGS,
   EmployeeRecipient,
@@ -45,15 +50,30 @@ import {
   getCurrentPeriodMonth,
   PayrollRecord,
   SchoolSettings,
+  StaffAccessRecord,
 } from './types/payroll';
 
 type ActiveTab = 'beranda' | 'hitung' | 'pegawai' | 'riwayat' | 'pengaturan';
 
+function readVerifyCodeFromUrl(): string | null {
+  if (typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search);
+  const code = params.get('verify')?.trim();
+  return code ? code.toUpperCase() : null;
+}
+
 function GajiKuApp() {
+  const [verifyCode, setVerifyCode] = useState<string | null>(() =>
+    readVerifyCodeFromUrl()
+  );
+
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [isVerifyingAdmin, setIsVerifyingAdmin] = useState(false);
-  const [isAuthorizedAdmin, setIsAuthorizedAdmin] = useState(false);
+  const [isVerifyingAccess, setIsVerifyingAccess] = useState(false);
+  const [accessRole, setAccessRole] = useState<AccessRole | null>(null);
+  const [staffProfile, setStaffProfile] = useState<StaffAccessRecord | null>(
+    null
+  );
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -63,6 +83,7 @@ function GajiKuApp() {
     treasurerName: DEFAULT_SETTINGS.treasurerName,
     foundationTreasurerName: DEFAULT_SETTINGS.foundationTreasurerName,
     foundationTreasurerNiy: DEFAULT_SETTINGS.foundationTreasurerNiy,
+    treasurerSignatureUrl: '',
     rateMengajar: DEFAULT_SETTINGS.rateMengajar,
     rateRapat: DEFAULT_SETTINGS.rateRapat,
     seededInitialData: false,
@@ -104,49 +125,79 @@ function GajiKuApp() {
   }
 
   useEffect(() => {
+    const handlePopState = () => {
+      setVerifyCode(readVerifyCodeFromUrl());
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const openVerifyPage = useCallback((code: string) => {
+    const clean = code.trim().toUpperCase();
+    const url = new URL(window.location.href);
+    url.searchParams.set('verify', clean);
+    window.history.pushState({}, '', url.toString());
+    setVerifyCode(clean);
+  }, []);
+
+  const exitVerifyPage = useCallback(() => {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('verify');
+    window.history.replaceState({}, '', url.toString());
+    setVerifyCode(null);
+  }, []);
+
+  useEffect(() => {
     let active = true;
     const unsub = onAuthStateChanged(auth, async (currentUser) => {
       if (!active) return;
 
       if (!currentUser) {
         setUser(null);
-        setIsAuthorizedAdmin(false);
-        setIsVerifyingAdmin(false);
+        setAccessRole(null);
+        setStaffProfile(null);
+        setIsVerifyingAccess(false);
         setAuthReady(true);
         return;
       }
 
-      setIsVerifyingAdmin(true);
+      setIsVerifyingAccess(true);
       try {
-        const result = await verifyAdminAccess(currentUser);
+        const result = await verifyUserAccess(currentUser);
         if (!active) return;
 
-        if (!result.authorized) {
-          setIsAuthorizedAdmin(false);
+        if (!result.authorized || !result.accessRole) {
+          setAccessRole(null);
+          setStaffProfile(null);
           setUser(null);
           setAuthError(
             result.reason ||
-              'Akses ditolak. Hanya admin terdaftar yang dapat masuk ke aplikasi.'
+              'Akses ditolak. Hanya Admin atau Guru/Karyawan terdaftar yang dapat masuk.'
           );
           await signOut(auth);
         } else {
           setAuthError(null);
           setUser(currentUser);
-          setIsAuthorizedAdmin(true);
+          setAccessRole(result.accessRole);
+          setStaffProfile(result.staffProfile ?? null);
+          if (result.accessRole === 'member') {
+            setActiveTab('riwayat');
+          }
         }
       } catch (err) {
         if (!active) return;
-        setIsAuthorizedAdmin(false);
+        setAccessRole(null);
+        setStaffProfile(null);
         setUser(null);
         setAuthError(
           err instanceof Error
             ? err.message
-            : 'Gagal memverifikasi status admin.'
+            : 'Gagal memverifikasi status akses pengguna.'
         );
         await signOut(auth).catch(() => undefined);
       } finally {
         if (active) {
-          setIsVerifyingAdmin(false);
+          setIsVerifyingAccess(false);
           setAuthReady(true);
         }
       }
@@ -159,7 +210,7 @@ function GajiKuApp() {
   }, []);
 
   useEffect(() => {
-    if (!authReady || !user || !isAuthorizedAdmin) {
+    if (!authReady || !user || !accessRole) {
       setRecords([]);
       setEmployees([]);
       setAdmins([]);
@@ -174,25 +225,39 @@ function GajiKuApp() {
 
     const init = async () => {
       try {
-        await ensureInitialSetup(user.uid, user.email, user.displayName);
-        if (cancelled) return;
-        unsubSettings = subscribeToSettings(
-          user.uid,
-          (nextSettings) => setSettings(nextSettings),
-          (err) => setDataError(err)
-        );
-        unsubRecords = subscribeToPayrollRecords(
-          (nextRecords) => setRecords(nextRecords),
-          (err) => setDataError(err)
-        );
-        unsubEmployees = subscribeToEmployees(
-          (nextEmployees) => setEmployees(nextEmployees),
-          (err) => setDataError(err)
-        );
-        unsubAdmins = subscribeToAdmins(
-          (nextAdmins) => setAdmins(nextAdmins),
-          (err) => setDataError(err)
-        );
+        if (accessRole === 'admin') {
+          await ensureInitialSetup(user.uid, user.email, user.displayName);
+          if (cancelled) return;
+          unsubSettings = subscribeToSettings(
+            user.uid,
+            (nextSettings) => setSettings(nextSettings),
+            (err) => setDataError(err)
+          );
+          unsubRecords = subscribeToPayrollRecords(
+            (nextRecords) => setRecords(nextRecords),
+            (err) => setDataError(err)
+          );
+          unsubEmployees = subscribeToEmployees(
+            (nextEmployees) => setEmployees(nextEmployees),
+            (err) => setDataError(err)
+          );
+          unsubAdmins = subscribeToAdmins(
+            (nextAdmins) => setAdmins(nextAdmins),
+            (err) => setDataError(err)
+          );
+        } else if (user.email) {
+          // Member (Guru / Karyawan): only subscribe to school header settings & own payroll records
+          unsubSettings = subscribeToSettings(
+            user.uid,
+            (nextSettings) => setSettings(nextSettings),
+            (err) => setDataError(err)
+          );
+          unsubRecords = subscribeToMyPayrollRecords(
+            user.email,
+            (nextRecords) => setRecords(nextRecords),
+            (err) => setDataError(err)
+          );
+        }
       } catch (err) {
         if (!cancelled) {
           setDataError(err instanceof Error ? err : new Error(String(err)));
@@ -209,7 +274,7 @@ function GajiKuApp() {
       if (unsubEmployees) unsubEmployees();
       if (unsubAdmins) unsubAdmins();
     };
-  }, [authReady, user, isAuthorizedAdmin]);
+  }, [authReady, user, accessRole]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -277,40 +342,72 @@ function GajiKuApp() {
   ) => {
     if (!user) return;
     const saved = draftId
-      ? await updateDraftPayrollRecord(user.uid, draftId, payload)
-      : await createPayrollRecord(user.uid, payload);
+      ? await updateDraftPayrollRecord(
+          user.uid,
+          draftId,
+          payload,
+          settings,
+          editingDraft?.verificationCode
+        )
+      : await createPayrollRecord(user.uid, payload, settings);
     setEditingDraft(null);
     setPreselectedEmployee(null);
     setSelectedRecordId(saved.id);
     showToast(
       payload.status === 'Lunas'
-        ? 'Perhitungan gaji berhasil disimpan'
+        ? 'Perhitungan gaji & QR verifikasi disimpan'
         : 'Draft perhitungan berhasil disimpan'
     );
   };
 
   const handleFinalizeDraft = async (record: PayrollRecord) => {
     if (!user) return;
-    await updateDraftPayrollRecord(user.uid, record.id, {
-      employeeName: record.employeeName,
-      role: record.role,
-      employmentStatus: record.employmentStatus,
-      baseSalary: record.baseSalary,
-      allowance: record.allowance,
-      teachingHours: record.teachingHours,
-      meetingHours: record.meetingHours,
-      teachingRate: record.teachingRate,
-      meetingRate: record.meetingRate,
-      overtimePay: record.overtimePay,
-      activityPay: record.activityPay,
-      periodMonth: record.periodMonth,
-      dateLabel: record.dateLabel,
-      status: 'Lunas',
-    });
+    await updateDraftPayrollRecord(
+      user.uid,
+      record.id,
+      {
+        employeeId: record.employeeId,
+        recipientEmail: record.recipientEmail,
+        employeeName: record.employeeName,
+        role: record.role,
+        employmentStatus: record.employmentStatus,
+        baseSalary: record.baseSalary,
+        allowance: record.allowance,
+        teachingHours: record.teachingHours,
+        meetingHours: record.meetingHours,
+        teachingRate: record.teachingRate,
+        meetingRate: record.meetingRate,
+        overtimePay: record.overtimePay,
+        activityPay: record.activityPay,
+        periodMonth: record.periodMonth,
+        dateLabel: record.dateLabel,
+        status: 'Lunas',
+        driveLink: record.driveLink,
+      },
+      settings,
+      record.verificationCode
+    );
   };
 
-  const handleDeleteRecord = async (recordId: string) => {
-    await deletePayrollRecord(recordId);
+  const handleUpdateDriveLink = async (
+    record: PayrollRecord,
+    driveLink: string
+  ) => {
+    return updatePayrollElectronicSignatureMeta(record, settings, driveLink);
+  };
+
+  const handleEnsureVerificationSynced = useCallback(
+    async (record: PayrollRecord) => {
+      await ensureSlipVerificationSynced(record, settings);
+    },
+    [settings]
+  );
+
+  const handleDeleteRecord = async (
+    recordId: string,
+    verificationCode?: string
+  ) => {
+    await deletePayrollRecord(recordId, verificationCode);
     setSelectedRecordId(null);
   };
 
@@ -332,8 +429,14 @@ function GajiKuApp() {
   ) => {
     if (!user) return;
     const saved = employeeId
-      ? await updateEmployeeRecipient(user.uid, employeeId, payload)
-      : await createEmployeeRecipient(user.uid, payload);
+      ? await updateEmployeeRecipient(
+          user.uid,
+          user.email || '',
+          employeeId,
+          payload,
+          employeeModal.editingEmployee?.email
+        )
+      : await createEmployeeRecipient(user.uid, user.email || '', payload);
 
     if (employeeModal.applyToCalculator && !employeeId) {
       setPreselectedEmployee(saved);
@@ -355,15 +458,27 @@ function GajiKuApp() {
       await updateAdminUser(payload.email, {
         fullName: payload.fullName,
         roleLabel: payload.roleLabel,
+        signatureUrl: payload.signatureUrl,
+        useAsQrSignature: payload.useAsQrSignature,
       });
-      showToast('Data admin berhasil diperbarui');
+      showToast('Data admin & tanda tangan diperbarui');
     } else {
       await addAdminUser(user.email, payload);
       showToast(`Admin ${payload.email} berhasil didaftarkan`);
     }
   };
 
-  if (!authReady || isVerifyingAdmin) {
+  // Public QR Verification View (accessible directly via ?verify=CODE or in-app button)
+  if (verifyCode) {
+    return (
+      <VerifySlipView
+        verificationCode={verifyCode}
+        onExitVerify={exitVerifyPage}
+      />
+    );
+  }
+
+  if (!authReady || isVerifyingAccess) {
     return (
       <div className="min-h-screen bg-[#F5F7FA] flex items-center justify-center p-4">
         <div className="flex flex-col items-center gap-3">
@@ -373,8 +488,8 @@ function GajiKuApp() {
             className="w-12 h-12 rounded-full object-contain bg-white p-1 border border-[#CBD5E1]"
           />
           <p className="text-sm font-medium text-[#404752]">
-            {isVerifyingAdmin
-              ? 'Memverifikasi akses admin...'
+            {isVerifyingAccess
+              ? 'Memverifikasi hak akses akun...'
               : 'Memuat GajiKu Sekolah...'}
           </p>
         </div>
@@ -382,13 +497,101 @@ function GajiKuApp() {
     );
   }
 
-  if (!user || !isAuthorizedAdmin) {
+  if (!user || !accessRole) {
     return (
       <LoginScreen
         onSignIn={() => void handleSignIn()}
         isSigningIn={isSigningIn}
         authError={authError}
       />
+    );
+  }
+
+  // Restricted Read-Only View for Registered Guru & Karyawan
+  if (accessRole === 'member') {
+    const memberName =
+      staffProfile?.fullName || user.displayName || 'Pegawai Sekolah';
+    const memberRoleLabel = staffProfile?.role || 'Pegawai';
+
+    return (
+      <div className="min-h-screen bg-[#F5F7FA] text-[#0B1C30] flex flex-col">
+        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-sm border-b border-[#CBD5E1] px-4 md:px-8 py-3">
+          <div className="max-w-5xl mx-auto flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <img
+                src={SCHOOL_LOGO_DATA_URL}
+                alt={settings.schoolName}
+                referrerPolicy="no-referrer"
+                className="w-9 h-9 rounded-full object-contain bg-white p-0.5 border border-[#CBD5E1] shrink-0"
+              />
+              <div className="min-w-0">
+                <p className="text-xs text-[#404752] truncate">
+                  {settings.schoolName} · Portal {memberRoleLabel}
+                </p>
+                <p className="text-sm sm:text-base font-semibold text-[#0B1C30] truncate">
+                  {memberName}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 shrink-0">
+              <div className="hidden sm:block text-right">
+                <p className="text-[11px] text-[#005EA4] font-medium">
+                  Slip Bulan Aktif
+                </p>
+                <p className="text-sm font-bold text-[#005EA4] tabular-nums">
+                  {formatRupiah(currentMonthTotal)}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void handleSignOut()}
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-1.5 rounded-xl border border-[#CBD5E1] bg-white text-xs font-semibold text-[#BA1A1A] hover:bg-[#FFDAD6]/50 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <LogOut className="w-4 h-4 shrink-0" />
+                <span>Keluar</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 px-4 md:px-8 py-6">
+          <div className="max-w-5xl mx-auto">
+            {selectedRecord ? (
+              <HasilPerhitunganView
+                record={selectedRecord}
+                settings={settings}
+                readOnlyMemberMode
+                onBack={() => setSelectedRecordId(null)}
+                onGoHome={() => setSelectedRecordId(null)}
+                onEditDraft={() => undefined}
+                onFinalizeDraft={async () => undefined}
+                onOpenVerifyPage={openVerifyPage}
+                onDeleteRecord={async () => undefined}
+                onNotify={showToast}
+              />
+            ) : (
+              <RiwayatView
+                records={records}
+                settings={settings}
+                readOnlyMemberMode
+                onSelectRecord={(rec) => setSelectedRecordId(rec.id)}
+                onNotify={showToast}
+              />
+            )}
+          </div>
+        </main>
+
+        {toastMessage && (
+          <div
+            role="status"
+            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 px-4 py-2.5 rounded-full bg-[#213145] text-[#EAF1FF] shadow-lg text-xs sm:text-sm font-medium whitespace-nowrap"
+          >
+            {toastMessage}
+          </div>
+        )}
+      </div>
     );
   }
 
@@ -501,6 +704,9 @@ function GajiKuApp() {
                   setActiveTab('hitung');
                 }}
                 onFinalizeDraft={handleFinalizeDraft}
+                onUpdateDriveLink={handleUpdateDriveLink}
+                onEnsureVerificationSynced={handleEnsureVerificationSynced}
+                onOpenVerifyPage={openVerifyPage}
                 onDeleteRecord={handleDeleteRecord}
                 onNotify={showToast}
               />
@@ -545,8 +751,8 @@ function GajiKuApp() {
                     applyToCalculator: false,
                   })
                 }
-                onDeleteEmployee={async (id) => {
-                  await deleteEmployeeRecipient(id);
+                onDeleteEmployee={async (id, email) => {
+                  await deleteEmployeeRecipient(id, email);
                   showToast('Penerima gaji dihapus dari daftar');
                 }}
                 onCalculateForEmployee={(emp) => {
@@ -586,13 +792,16 @@ function GajiKuApp() {
                   schoolName,
                   treasurerName,
                   foundationTreasurerName,
-                  foundationTreasurerNiy
+                  foundationTreasurerNiy,
+                  treasurerSignatureUrl
                 ) => {
                   await updateSchoolProfile(
                     schoolName,
                     treasurerName,
                     foundationTreasurerName,
-                    foundationTreasurerNiy
+                    foundationTreasurerNiy,
+                    treasurerSignatureUrl,
+                    records
                   );
                 }}
                 onAddAdmin={() =>
@@ -668,6 +877,7 @@ function GajiKuApp() {
       <AdminFormModal
         isOpen={adminModal.isOpen}
         editingAdmin={adminModal.editingAdmin}
+        currentSchoolSignatureUrl={settings.treasurerSignatureUrl}
         onClose={() => setAdminModal({ isOpen: false, editingAdmin: null })}
         onSave={handleSaveAdmin}
       />

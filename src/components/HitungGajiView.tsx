@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   GraduationCap,
+  Link2,
   Minus,
   Plus,
   ReceiptText,
@@ -49,8 +50,12 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
   onCancelEdit,
 }) => {
   const [selectedEmployeeId, setSelectedEmployeeId] = useState(
-    preselectedEmployee?.id ?? ''
+    editingDraft?.employeeId ?? preselectedEmployee?.id ?? ''
   );
+  const [recipientEmail, setRecipientEmail] = useState(
+    editingDraft?.recipientEmail ?? preselectedEmployee?.email ?? ''
+  );
+  const [driveLink, setDriveLink] = useState(editingDraft?.driveLink ?? '');
   const [isManualName, setIsManualName] = useState(
     Boolean(editingDraft)
   );
@@ -103,6 +108,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
     if (!preselectedEmployee || editingDraft) return;
     setIsManualName(false);
     setSelectedEmployeeId(preselectedEmployee.id);
+    setRecipientEmail(preselectedEmployee.email ?? '');
     setRole(preselectedEmployee.role);
     setEmployeeName(preselectedEmployee.fullName);
     setEmploymentStatus(preselectedEmployee.employmentStatus);
@@ -199,9 +205,23 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
       return;
     }
 
+    const trimmedDriveLink = driveLink.trim();
+    if (trimmedDriveLink && !trimmedDriveLink.startsWith('https://')) {
+      setFormError('Link Google Drive slip gaji harus diawali https://');
+      return;
+    }
+
+    const matchedEmp =
+      employees.find((e) => e.id === selectedEmployeeId) ||
+      employees.find(
+        (e) => e.fullName.trim().toLowerCase() === trimmedName.toLowerCase()
+      );
+
     setIsSubmitting(true);
     try {
       const payload: PayrollInputPayload = {
+        employeeId: matchedEmp?.id ?? selectedEmployeeId,
+        recipientEmail: (recipientEmail || matchedEmp?.email || '').trim(),
         employeeName: trimmedName,
         role,
         employmentStatus,
@@ -216,6 +236,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
         periodMonth,
         dateLabel: formatTodayDateLabel(),
         status: targetStatus,
+        driveLink: trimmedDriveLink,
       };
       await onSubmitPayroll(payload, editingDraft?.id);
     } catch (err) {
@@ -335,6 +356,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
                       const val = e.target.value;
                       if (val === '__manual__') {
                         setSelectedEmployeeId('');
+                        setRecipientEmail('');
                         setEmployeeName('');
                         setIsManualName(true);
                         return;
@@ -344,6 +366,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
                       if (found) {
                         setRole(found.role);
                         setEmployeeName(found.fullName);
+                        setRecipientEmail(found.email ?? '');
                         setEmploymentStatus(found.employmentStatus);
                         setBaseSalaryText(
                           formatNumberInput(found.defaultBaseSalary)
@@ -354,6 +377,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
                         setTeachingHours(found.role === 'Guru' ? 12 : 0);
                       } else {
                         setEmployeeName('');
+                        setRecipientEmail('');
                       }
                     }}
                     className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0B1C30] focus:border-[#005EA4] focus:ring-1 focus:ring-[#005EA4] focus:outline-none"
@@ -687,6 +711,30 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
                 </div>
               </label>
             </div>
+
+            {/* Optional Google Drive Slip Link for QR Code */}
+            <label className="flex flex-col gap-1.5 pt-1 border-t border-[#E2E8F0]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#404752]">
+                  Link Google Drive Slip Gaji (untuk QR Verifikasi)
+                </span>
+                <span className="text-xs text-[#707783]">Opsional</span>
+              </div>
+              <div className="relative flex items-center">
+                <Link2 className="w-4 h-4 text-[#707783] absolute left-3.5 pointer-events-none" />
+                <input
+                  type="url"
+                  maxLength={BLUEPRINT_LIMITS.DRIVE_LINK_MAX}
+                  value={driveLink}
+                  onChange={(e) => setDriveLink(e.target.value)}
+                  placeholder="https://drive.google.com/file/d/..."
+                  className="w-full min-h-[46px] pl-10 pr-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0B1C30] placeholder:text-[#707783] focus:border-[#005EA4] focus:ring-1 focus:ring-[#005EA4] focus:outline-none"
+                />
+              </div>
+              <span className="text-[11px] text-[#707783]">
+                Digabungkan bersama tanda tangan bendahara ke dalam QR Code tanda tangan elektronik slip.
+              </span>
+            </label>
           </section>
         </div>
 

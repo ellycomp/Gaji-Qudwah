@@ -3,6 +3,7 @@ import {
   Calculator,
   Edit3,
   GraduationCap,
+  Mail,
   Search,
   Trash2,
   User,
@@ -21,7 +22,7 @@ interface PegawaiViewProps {
   records: PayrollRecord[];
   onAddEmployee: (role: EmployeeRole) => void;
   onEditEmployee: (employee: EmployeeRecipient) => void;
-  onDeleteEmployee: (employeeId: string) => Promise<void>;
+  onDeleteEmployee: (employeeId: string, email?: string) => Promise<void>;
   onCalculateForEmployee: (employee: EmployeeRecipient) => void;
   onImportFromHistory: () => Promise<void>;
 }
@@ -60,10 +61,10 @@ export const PegawaiView: React.FC<PegawaiViewProps> = ({
     });
   }, [employees, roleFilter, searchQuery]);
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (id: string, email?: string) => {
     setBusyId(id);
     try {
-      await onDeleteEmployee(id);
+      await onDeleteEmployee(id, email);
       setConfirmDeleteId(null);
     } finally {
       setBusyId(null);
@@ -242,6 +243,14 @@ export const PegawaiView: React.FC<PegawaiViewProps> = ({
                         {emp.role} · {emp.employmentStatus}
                         {emp.position ? ` · ${emp.position}` : ''}
                       </p>
+                      <p className="text-[11px] text-[#707783] truncate mt-0.5 flex items-center gap-1">
+                        <Mail className="w-3 h-3 shrink-0" />
+                        <span>
+                          {emp.email
+                            ? `${emp.email} (Bisa login lihat slip)`
+                            : 'Belum ada email login'}
+                        </span>
+                      </p>
                     </div>
                   </div>
                 </div>
@@ -308,7 +317,7 @@ export const PegawaiView: React.FC<PegawaiViewProps> = ({
                       <button
                         type="button"
                         disabled={busyId === emp.id}
-                        onClick={() => void handleDelete(emp.id)}
+                        onClick={() => void handleDelete(emp.id, emp.email)}
                         className="px-2.5 py-1 rounded-lg bg-[#BA1A1A] text-xs font-semibold text-white cursor-pointer"
                       >
                         Hapus

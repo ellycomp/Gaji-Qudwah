@@ -40,7 +40,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               Kelola Perhitungan Gaji Guru &amp; Karyawan dengan Cepat dan Transparan
             </h2>
             <p className="text-sm text-white/85 leading-relaxed max-w-md">
-              Hitung gaji pokok, tunjangan, honor mengajar, rapat, lembur, serta ekspor slip gaji PDF resmi dalam satu alur kerja yang tersimpan aman.
+              Hitung gaji pokok, tunjangan, honor mengajar, rapat, lembur, serta ekspor slip gaji PDF bertanda tangan elektronik QR dalam satu alur kerja yang aman.
             </p>
           </div>
 
@@ -55,15 +55,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             <div className="flex items-start gap-2.5">
               <FileText className="w-5 h-5 shrink-0 text-white/90 mt-0.5" />
               <div>
-                <p className="text-xs font-semibold">Slip PDF Resmi</p>
-                <p className="text-xs text-white/75">Siap cetak &amp; dibagikan</p>
+                <p className="text-xs font-semibold">Slip PDF &amp; QR TTE</p>
+                <p className="text-xs text-white/75">Terverifikasi resmi yayasan</p>
               </div>
             </div>
             <div className="flex items-start gap-2.5">
               <History className="w-5 h-5 shrink-0 text-white/90 mt-0.5" />
               <div>
                 <p className="text-xs font-semibold">Arsip Bulanan</p>
-                <p className="text-xs text-white/75">Tersinkronisasi otomatis</p>
+                <p className="text-xs text-white/75">Hak akses berbasis peran</p>
               </div>
             </div>
           </div>
@@ -73,10 +73,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         <div className="md:col-span-5 p-8 md:p-10 flex flex-col justify-center gap-6 bg-white">
           <div className="space-y-2">
             <h3 className="text-xl font-bold text-[#0B1C30]">
-              Masuk Khusus Admin Terdaftar
+              Masuk Akun Sekolah Terdaftar
             </h3>
             <p className="text-sm text-[#404752] leading-relaxed">
-              Aplikasi ini bersifat terbatas. Hanya akun Google admin yang sudah didaftarkan oleh administrator sekolah yang dapat masuk.
+              Admin memiliki hak penuh mengelola penggajian. Guru &amp; Karyawan terdaftar dapat melihat riwayat dan mengunduh slip gajinya sendiri.
             </p>
           </div>
 
@@ -102,7 +102,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           <div className="flex items-start gap-2.5 pt-2 text-xs text-[#707783]">
             <ShieldCheck className="w-4 h-4 text-[#006E1C] shrink-0 mt-0.5" />
             <span>
-              Akses diverifikasi terhadap daftar admin resmi sekolah. Pengguna di luar daftar admin otomatis ditolak.
+              Hanya email Admin atau Guru/Karyawan yang sudah didaftarkan di sistem sekolah yang dapat masuk.
             </span>
           </div>
         </div>

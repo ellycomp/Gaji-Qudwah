@@ -27,6 +27,19 @@ service cloud.firestore {
         && email.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
     }
 
+    function isValidVerificationCode(code) {
+      return code is string
+        && code.size() >= 8
+        && code.size() <= 40
+        && code.matches('^[A-Z0-9\\-]+$');
+    }
+
+    function isValidOptionalDriveLink(link) {
+      return link is string
+        && link.size() <= 500
+        && (link == '' || link.matches('^https://.*'));
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -50,6 +63,10 @@ service cloud.firestore {
       );
     }
 
+    function isRegisteredStaff() {
+      return isVerified() && exists(/databases/$(database)/documents/staffAccess/$(userEmail()));
+    }
+
     // Validation Blueprint: SchoolSettings
     function isValidSchoolSettings(data) {
       return data.keys().hasAll([
@@ -68,6 +85,7 @@ service cloud.firestore {
           'treasurerName',
           'foundationTreasurerName',
           'foundationTreasurerNiy',
+          'treasurerSignatureUrl',
           'rateMengajar',
           'rateRapat',
           'seededInitialData',
@@ -86,6 +104,7 @@ service cloud.firestore {
         && data.treasurerName.size() <= 100
         && (!('foundationTreasurerName' in data) || (data.foundationTreasurerName is string && data.foundationTreasurerName.size() >= 1 && data.foundationTreasurerName.size() <= 100))
         && (!('foundationTreasurerNiy' in data) || (data.foundationTreasurerNiy is string && data.foundationTreasurerNiy.size() >= 1 && data.foundationTreasurerNiy.size() <= 40))
+        && (!('treasurerSignatureUrl' in data) || (data.treasurerSignatureUrl is string && data.treasurerSignatureUrl.size() <= 80000))
         && data.rateMengajar is number
         && data.rateMengajar >= 0
         && data.rateMengajar <= 10000000
@@ -121,6 +140,8 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'ownerId',
+          'employeeId',
+          'recipientEmail',
           'employeeName',
           'role',
           'employmentStatus',
@@ -136,6 +157,8 @@ service cloud.firestore {
           'periodMonth',
           'dateLabel',
           'status',
+          'verificationCode',
+          'driveLink',
           'createdAt',
           'updatedAt'
         ])
@@ -143,6 +166,10 @@ service cloud.firestore {
         && data.ownerId.size() >= 1
         && data.ownerId.size() <= 128
         && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && (!('employeeId' in data) || (data.employeeId is string && (data.employeeId == '' || isValidId(data.employeeId))))
+        && (!('recipientEmail' in data) || (data.recipientEmail is string && (data.recipientEmail == '' || isValidEmailId(data.recipientEmail))))
+        && (!('verificationCode' in data) || (data.verificationCode is string && (data.verificationCode == '' || isValidVerificationCode(data.verificationCode))))
+        && (!('driveLink' in data) || isValidOptionalDriveLink(data.driveLink))
         && data.employeeName is string
         && data.employeeName.size() >= 1
         && data.employeeName.size() <= 120
@@ -204,6 +231,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'ownerId',
           'fullName',
+          'email',
           'role',
           'employmentStatus',
           'position',
@@ -219,6 +247,7 @@ service cloud.firestore {
         && data.fullName is string
         && data.fullName.size() >= 1
         && data.fullName.size() <= 120
+        && (!('email' in data) || (data.email is string && (data.email == '' || isValidEmailId(data.email))))
         && data.role is string
         && (data.role == 'Guru' || data.role == 'Karyawan')
         && data.employmentStatus is string
@@ -248,6 +277,7 @@ service cloud.firestore {
           'email',
           'fullName',
           'roleLabel',
+          'signatureUrl',
           'addedByEmail',
           'createdAt',
           'updatedAt'
@@ -259,14 +289,120 @@ service cloud.firestore {
         && data.roleLabel is string
         && data.roleLabel.size() >= 1
         && data.roleLabel.size() <= 60
+        && (!('signatureUrl' in data) || (data.signatureUrl is string && data.signatureUrl.size() <= 80000))
         && isValidEmailId(data.addedByEmail)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
-    // Collection: admins (Allowlist of authorized admins who can sign in)
+    // Validation Blueprint: StaffAccess
+    function isValidStaffAccess(data) {
+      return data.keys().hasAll([
+          'email',
+          'employeeId',
+          'fullName',
+          'role',
+          'addedByEmail',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'email',
+          'employeeId',
+          'fullName',
+          'role',
+          'addedByEmail',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidEmailId(data.email)
+        && isValidId(data.employeeId)
+        && data.fullName is string
+        && data.fullName.size() >= 1
+        && data.fullName.size() <= 120
+        && data.role is string
+        && (data.role == 'Guru' || data.role == 'Karyawan')
+        && isValidEmailId(data.addedByEmail)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: SlipVerification
+    function isValidSlipVerification(data) {
+      return data.keys().hasAll([
+          'verificationCode',
+          'slipId',
+          'employeeName',
+          'role',
+          'employmentStatus',
+          'periodMonth',
+          'dateLabel',
+          'totalPay',
+          'status',
+          'schoolName',
+          'foundationTreasurerName',
+          'foundationTreasurerNiy',
+          'hasManualSignature',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'verificationCode',
+          'slipId',
+          'employeeName',
+          'role',
+          'employmentStatus',
+          'periodMonth',
+          'dateLabel',
+          'totalPay',
+          'status',
+          'schoolName',
+          'foundationTreasurerName',
+          'foundationTreasurerNiy',
+          'driveLink',
+          'hasManualSignature',
+          'treasurerSignatureUrl',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidVerificationCode(data.verificationCode)
+        && isValidId(data.slipId)
+        && data.employeeName is string
+        && data.employeeName.size() >= 1
+        && data.employeeName.size() <= 120
+        && data.role is string
+        && (data.role == 'Guru' || data.role == 'Karyawan')
+        && data.employmentStatus is string
+        && (data.employmentStatus == 'Tetap' || data.employmentStatus == 'Honorer' || data.employmentStatus == 'Kontrak')
+        && data.periodMonth is string
+        && data.periodMonth.size() == 7
+        && data.periodMonth.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+        && data.dateLabel is string
+        && data.dateLabel.size() >= 1
+        && data.dateLabel.size() <= 40
+        && data.totalPay is number
+        && data.totalPay >= 0
+        && data.totalPay <= 5000000000
+        && data.status is string
+        && (data.status == 'Draft' || data.status == 'Lunas')
+        && data.schoolName is string
+        && data.schoolName.size() >= 1
+        && data.schoolName.size() <= 120
+        && data.foundationTreasurerName is string
+        && data.foundationTreasurerName.size() >= 1
+        && data.foundationTreasurerName.size() <= 100
+        && data.foundationTreasurerNiy is string
+        && data.foundationTreasurerNiy.size() >= 1
+        && data.foundationTreasurerNiy.size() <= 40
+        && (!('driveLink' in data) || isValidOptionalDriveLink(data.driveLink))
+        && data.hasManualSignature is bool
+        && (!('treasurerSignatureUrl' in data) || (data.treasurerSignatureUrl is string && data.treasurerSignatureUrl.size() <= 80000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Collection: admins (Allowlist of authorized admins with full permissions)
     match /admins/{adminEmail} {
-      // A signed-in verified user can check their own admin doc; registered admins can get/list all admins
       allow get: if isVerified() && isValidEmailId(adminEmail) && (adminEmail == userEmail() || isAdmin());
       allow list: if isAdmin();
 
@@ -286,7 +422,7 @@ service cloud.firestore {
         && incoming().addedByEmail == existing().addedByEmail
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'roleLabel', 'updatedAt'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'roleLabel', 'signatureUrl', 'updatedAt'])
         && isAdmin();
 
       allow delete: if isVerified()
@@ -296,9 +432,37 @@ service cloud.firestore {
         && isAdmin();
     }
 
-    // Collection: schoolSettings (Admin-only shared school workspace settings)
+    // Collection: staffAccess (Read-only login allowlist for registered Guru & Karyawan)
+    match /staffAccess/{staffEmail} {
+      allow get: if isVerified() && isValidEmailId(staffEmail) && (staffEmail == userEmail() || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerified()
+        && isValidEmailId(staffEmail)
+        && isValidStaffAccess(incoming())
+        && incoming().email == staffEmail
+        && incoming().addedByEmail == userEmail()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/employees/$(incoming().employeeId))
+        && isAdmin();
+
+      allow update: if isVerified()
+        && isValidEmailId(staffEmail)
+        && isValidStaffAccess(incoming())
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['employeeId', 'fullName', 'role', 'addedByEmail', 'updatedAt'])
+        && existsAfter(/databases/$(database)/documents/employees/$(incoming().employeeId))
+        && isAdmin();
+
+      allow delete: if isVerified() && isValidEmailId(staffEmail) && isAdmin();
+    }
+
+    // Collection: schoolSettings (Admin write; Admins & registered staff can read 'default' for slip PDF header/signature)
     match /schoolSettings/{userId} {
-      allow get: if isValidId(userId) && isAdmin();
+      allow get: if isValidId(userId) && (isAdmin() || (userId == 'default' && isRegisteredStaff()));
       allow list: if isAdmin();
 
       allow create: if isVerified()
@@ -319,18 +483,23 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['rateMengajar', 'rateRapat', 'updatedAt'])
           || incoming().diff(existing()).affectedKeys().hasOnly(['schoolName', 'treasurerName', 'updatedAt'])
           || incoming().diff(existing()).affectedKeys().hasOnly(['schoolName', 'treasurerName', 'foundationTreasurerName', 'foundationTreasurerNiy', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['schoolName', 'treasurerName', 'foundationTreasurerName', 'foundationTreasurerNiy', 'treasurerSignatureUrl', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['treasurerSignatureUrl', 'updatedAt'])
           || incoming().diff(existing()).affectedKeys().hasOnly(['seededInitialData', 'updatedAt'])
-          || incoming().diff(existing()).affectedKeys().hasOnly(['schoolName', 'treasurerName', 'foundationTreasurerName', 'foundationTreasurerNiy', 'rateMengajar', 'rateRapat', 'seededInitialData', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['schoolName', 'treasurerName', 'foundationTreasurerName', 'foundationTreasurerNiy', 'treasurerSignatureUrl', 'rateMengajar', 'rateRapat', 'seededInitialData', 'updatedAt'])
         )
         && isAdmin();
 
       allow delete: if isVerified() && isValidId(userId) && isAdmin();
     }
 
-    // Collection: payrollRecords (Admin-only school payroll records)
+    // Collection: payrollRecords (Admins have full access; Guru/Karyawan can read ONLY their own slips)
     match /payrollRecords/{recordId} {
-      allow get: if isValidId(recordId) && isAdmin();
-      allow list: if isAdmin();
+      allow get: if isValidId(recordId) && (
+        isAdmin()
+        || (isVerified() && 'recipientEmail' in existing() && existing().recipientEmail == userEmail())
+      );
+      allow list: if isAdmin() || (isVerified() && existing().recipientEmail == userEmail());
 
       allow create: if isVerified()
         && isValidId(recordId)
@@ -346,28 +515,40 @@ service cloud.firestore {
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && existing().status != 'Lunas'
         && (
-          (incoming().status == 'Draft' && incoming().diff(existing()).affectedKeys().hasOnly([
-            'employeeName', 'role', 'employmentStatus', 'baseSalary', 'allowance',
-            'teachingHours', 'meetingHours', 'teachingRate', 'meetingRate',
-            'overtimePay', 'activityPay', 'totalPay', 'periodMonth', 'dateLabel', 'updatedAt'
-          ]))
-          || (incoming().status == 'Lunas' && incoming().diff(existing()).affectedKeys().hasOnly([
-            'employeeName', 'role', 'employmentStatus', 'baseSalary', 'allowance',
-            'teachingHours', 'meetingHours', 'teachingRate', 'meetingRate',
-            'overtimePay', 'activityPay', 'totalPay', 'periodMonth', 'dateLabel', 'status', 'updatedAt'
-          ]))
+          (
+            existing().status != 'Lunas'
+            && (
+              (incoming().status == 'Draft' && incoming().diff(existing()).affectedKeys().hasOnly([
+                'employeeId', 'recipientEmail', 'employeeName', 'role', 'employmentStatus',
+                'baseSalary', 'allowance', 'teachingHours', 'meetingHours', 'teachingRate', 'meetingRate',
+                'overtimePay', 'activityPay', 'totalPay', 'periodMonth', 'dateLabel',
+                'verificationCode', 'driveLink', 'updatedAt'
+              ]))
+              || (incoming().status == 'Lunas' && incoming().diff(existing()).affectedKeys().hasOnly([
+                'employeeId', 'recipientEmail', 'employeeName', 'role', 'employmentStatus',
+                'baseSalary', 'allowance', 'teachingHours', 'meetingHours', 'teachingRate', 'meetingRate',
+                'overtimePay', 'activityPay', 'totalPay', 'periodMonth', 'dateLabel', 'status',
+                'verificationCode', 'driveLink', 'updatedAt'
+              ]))
+            )
+          )
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'employeeId', 'recipientEmail', 'verificationCode', 'driveLink', 'updatedAt'
+          ])
         )
         && isAdmin();
 
       allow delete: if isVerified() && isValidId(recordId) && isAdmin();
     }
 
-    // Collection: employees (Admin-only master list of Guru & Karyawan recipients)
+    // Collection: employees (Admins manage all; Guru/Karyawan can read ONLY their own email record)
     match /employees/{employeeId} {
-      allow get: if isValidId(employeeId) && isAdmin();
-      allow list: if isAdmin();
+      allow get: if isValidId(employeeId) && (
+        isAdmin()
+        || (isVerified() && 'email' in existing() && existing().email == userEmail())
+      );
+      allow list: if isAdmin() || (isVerified() && existing().email == userEmail());
 
       allow create: if isVerified()
         && isValidId(employeeId)
@@ -385,6 +566,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'fullName',
+          'email',
           'role',
           'employmentStatus',
           'position',
@@ -395,6 +577,49 @@ service cloud.firestore {
         && isAdmin();
 
       allow delete: if isVerified() && isValidId(employeeId) && isAdmin();
+    }
+
+    // Collection: slipVerifications (Public exact-code QR verification; no listing, admin-only writes)
+    match /slipVerifications/{verificationCode} {
+      allow get: if isValidVerificationCode(verificationCode);
+      allow list: if false;
+
+      allow create: if isVerified()
+        && isValidVerificationCode(verificationCode)
+        && isValidSlipVerification(incoming())
+        && incoming().verificationCode == verificationCode
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/payrollRecords/$(incoming().slipId))
+        && isAdmin();
+
+      allow update: if isVerified()
+        && isValidVerificationCode(verificationCode)
+        && isValidSlipVerification(incoming())
+        && incoming().verificationCode == existing().verificationCode
+        && incoming().slipId == existing().slipId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'employeeName',
+          'role',
+          'employmentStatus',
+          'periodMonth',
+          'dateLabel',
+          'totalPay',
+          'status',
+          'schoolName',
+          'foundationTreasurerName',
+          'foundationTreasurerNiy',
+          'driveLink',
+          'hasManualSignature',
+          'treasurerSignatureUrl',
+          'updatedAt'
+        ])
+        && existsAfter(/databases/$(database)/documents/payrollRecords/$(incoming().slipId))
+        && isAdmin();
+
+      allow delete: if isVerified() && isValidVerificationCode(verificationCode) && isAdmin();
     }
   }
 }

@@ -2,10 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { Save, ShieldCheck, X } from 'lucide-react';
 import { AdminUser, BLUEPRINT_LIMITS } from '../types/payroll';
 import { AdminInputPayload, normalizeEmail } from '../services/payrollService';
+import { SignatureUploader } from './SignatureUploader';
 
 interface AdminFormModalProps {
   isOpen: boolean;
   editingAdmin?: AdminUser | null;
+  currentSchoolSignatureUrl?: string;
   onClose: () => void;
   onSave: (
     payload: AdminInputPayload,
@@ -16,12 +18,15 @@ interface AdminFormModalProps {
 export const AdminFormModal: React.FC<AdminFormModalProps> = ({
   isOpen,
   editingAdmin,
+  currentSchoolSignatureUrl = '',
   onClose,
   onSave,
 }) => {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [roleLabel, setRoleLabel] = useState('Bendahara');
+  const [signatureUrl, setSignatureUrl] = useState('');
+  const [useAsQrSignature, setUseAsQrSignature] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,12 +37,16 @@ export const AdminFormModal: React.FC<AdminFormModalProps> = ({
       setFullName(editingAdmin.fullName);
       setEmail(editingAdmin.email);
       setRoleLabel(editingAdmin.roleLabel);
+      setSignatureUrl(editingAdmin.signatureUrl || currentSchoolSignatureUrl || '');
+      setUseAsQrSignature(true);
     } else {
       setFullName('');
       setEmail('');
       setRoleLabel('Bendahara');
+      setSignatureUrl('');
+      setUseAsQrSignature(true);
     }
-  }, [isOpen, editingAdmin]);
+  }, [isOpen, editingAdmin, currentSchoolSignatureUrl]);
 
   if (!isOpen) return null;
 
@@ -72,6 +81,8 @@ export const AdminFormModal: React.FC<AdminFormModalProps> = ({
           email: normalizedEmail,
           fullName: trimmedName,
           roleLabel: trimmedRole,
+          signatureUrl,
+          useAsQrSignature: Boolean(signatureUrl) && useAsQrSignature,
         },
         isEdit
       );
@@ -90,9 +101,9 @@ export const AdminFormModal: React.FC<AdminFormModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="admin-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0B1C30]/45 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0B1C30]/45 backdrop-blur-[2px] overflow-y-auto"
     >
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-xl border border-[#CBD5E1] overflow-hidden screen-enter">
+      <div className="w-full max-w-lg bg-white rounded-2xl shadow-xl border border-[#CBD5E1] overflow-hidden screen-enter my-auto">
         <div className="px-5 py-4 border-b border-[#E2E8F0] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="w-9 h-9 rounded-full bg-[#EAF1FF] text-[#005EA4] flex items-center justify-center shrink-0">
@@ -106,7 +117,7 @@ export const AdminFormModal: React.FC<AdminFormModalProps> = ({
                 {isEdit ? 'Edit Data Admin' : 'Tambah Admin Terdaftar'}
               </h2>
               <p className="text-xs text-[#404752] truncate">
-                Hanya email admin terdaftar yang bisa masuk aplikasi
+                Admin memiliki hak penuh &amp; dapat melampirkan tanda tangan QR
               </p>
             </div>
           </div>
@@ -120,7 +131,7 @@ export const AdminFormModal: React.FC<AdminFormModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 flex flex-col gap-4">
+        <form onSubmit={handleSubmit} className="p-5 flex flex-col gap-4 max-h-[82vh] overflow-y-auto">
           {error && (
             <div
               role="alert"
@@ -179,6 +190,30 @@ export const AdminFormModal: React.FC<AdminFormModalProps> = ({
               className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0B1C30] placeholder:text-[#707783] focus:border-[#005EA4] focus:ring-1 focus:ring-[#005EA4] focus:outline-none"
             />
           </label>
+
+          {/* Upload / Draw Signature right inside Add/Edit Admin */}
+          <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] flex flex-col gap-3">
+            <SignatureUploader
+              value={signatureUrl}
+              onChange={setSignatureUrl}
+              label="Tanda Tangan Admin / Bendahara (Bahan QR Code)"
+              helperText="Unggah atau gambar tanda tangan untuk digabungkan dengan link Google Drive ke dalam QR Code slip gaji."
+            />
+
+            {signatureUrl && (
+              <label className="flex items-center gap-2 text-xs text-[#0B1C30] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={useAsQrSignature}
+                  onChange={(e) => setUseAsQrSignature(e.target.checked)}
+                  className="w-4 h-4 accent-[#005EA4] rounded"
+                />
+                <span>
+                  Jadikan tanda tangan aktif untuk QR Code &amp; PDF slip gaji
+                </span>
+              </label>
+            )}
+          </div>
 
           <div className="pt-2 flex items-center justify-end gap-2.5">
             <button

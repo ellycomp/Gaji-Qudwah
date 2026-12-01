@@ -11,23 +11,29 @@ import {
   setDoc,
   Timestamp,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
 import { User } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
+  AccessRole,
   AdminUser,
   BLUEPRINT_LIMITS,
   BOOTSTRAP_ADMIN_EMAIL,
+  buildFallbackVerificationCode,
   DEFAULT_SETTINGS,
   EmployeeRecipient,
   EmployeeRole,
   EmploymentStatus,
+  generateVerificationCode,
   getInitialSampleEmployees,
   getInitialSampleRecords,
   PayrollRecord,
   SchoolSettings,
   SlipStatus,
+  SlipVerification,
+  StaffAccessRecord,
 } from '../types/payroll';
 
 const SETTINGS_COLLECTION = 'schoolSettings';
@@ -35,6 +41,8 @@ const SHARED_SETTINGS_DOC_ID = 'default';
 const PAYROLL_COLLECTION = 'payrollRecords';
 const EMPLOYEES_COLLECTION = 'employees';
 const ADMINS_COLLECTION = 'admins';
+const STAFF_ACCESS_COLLECTION = 'staffAccess';
+const SLIP_VERIFICATIONS_COLLECTION = 'slipVerifications';
 
 export function normalizeEmail(email?: string | null): string {
   return (email ?? '').trim().toLowerCase();
@@ -57,9 +65,32 @@ function sanitizePeriodMonth(periodMonth: string): string {
   return '2026-11';
 }
 
-export async function verifyAdminAccess(user: User): Promise<{
+export function sanitizeDriveLink(raw?: string | null): string {
+  const trimmed = (raw ?? '').trim().slice(0, BLUEPRINT_LIMITS.DRIVE_LINK_MAX);
+  if (!trimmed) return '';
+  if (!trimmed.startsWith('https://')) {
+    throw new Error('Link Google Drive harus diawali dengan https://');
+  }
+  return trimmed;
+}
+
+function sanitizeOptionalEmail(raw?: string | null): string {
+  const normalized = normalizeEmail(raw);
+  if (!normalized) return '';
+  if (
+    normalized.length > BLUEPRINT_LIMITS.EMAIL_MAX ||
+    !BLUEPRINT_LIMITS.EMAIL_PATTERN.test(normalized)
+  ) {
+    throw new Error('Format alamat email Google pegawai tidak valid.');
+  }
+  return normalized;
+}
+
+export async function verifyUserAccess(user: User): Promise<{
   authorized: boolean;
+  accessRole?: AccessRole;
   email: string;
+  staffProfile?: StaffAccessRecord;
   reason?: string;
 }> {
   const email = normalizeEmail(user.email);
@@ -78,26 +109,47 @@ export async function verifyAdminAccess(user: User): Promise<{
     };
   }
   if (email === BOOTSTRAP_ADMIN_EMAIL) {
-    return { authorized: true, email };
+    return { authorized: true, accessRole: 'admin', email };
   }
 
   const adminRef = doc(db, ADMINS_COLLECTION, email);
   try {
-    const snap = await getDoc(adminRef);
-    if (snap.exists()) {
-      return { authorized: true, email };
+    const adminSnap = await getDoc(adminRef);
+    if (adminSnap.exists()) {
+      return { authorized: true, accessRole: 'admin', email };
     }
-    return {
-      authorized: false,
-      email,
-      reason: `Akses ditolak: Email ${email} belum terdaftar sebagai Admin. Hubungi administrator sekolah untuk didaftarkan.`,
-    };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, `${ADMINS_COLLECTION}/${email}`);
   }
+
+  const staffRef = doc(db, STAFF_ACCESS_COLLECTION, email);
+  try {
+    const staffSnap = await getDoc(staffRef);
+    if (staffSnap.exists()) {
+      return {
+        authorized: true,
+        accessRole: 'member',
+        email,
+        staffProfile: {
+          id: staffSnap.id,
+          ...(staffSnap.data() as Omit<StaffAccessRecord, 'id'>),
+        },
+      };
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `${STAFF_ACCESS_COLLECTION}/${email}`);
+  }
+
+  return {
+    authorized: false,
+    email,
+    reason: `Akses ditolak: Email ${email} belum terdaftar sebagai Admin maupun Guru/Karyawan di sistem sekolah.`,
+  };
 }
 
 export interface PayrollInputPayload {
+  employeeId?: string;
+  recipientEmail?: string;
   employeeName: string;
   role: EmployeeRole;
   employmentStatus: EmploymentStatus;
@@ -112,9 +164,14 @@ export interface PayrollInputPayload {
   periodMonth: string;
   dateLabel: string;
   status: SlipStatus;
+  driveLink?: string;
 }
 
-function buildValidatedPayrollFields(ownerId: string, payload: PayrollInputPayload) {
+function buildValidatedPayrollFields(
+  ownerId: string,
+  payload: PayrollInputPayload,
+  verificationCode: string
+) {
   const isTetap = payload.employmentStatus === 'Tetap';
 
   const baseSalary = isTetap ? clampNumber(payload.baseSalary, 0, BLUEPRINT_LIMITS.MAX_COMPONENT) : 0;
@@ -137,8 +194,15 @@ function buildValidatedPayrollFields(ownerId: string, payload: PayrollInputPaylo
     BLUEPRINT_LIMITS.MAX_TOTAL
   );
 
+  const cleanEmployeeId = (payload.employeeId ?? '')
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, '')
+    .slice(0, 128);
+
   return {
     ownerId,
+    employeeId: cleanEmployeeId,
+    recipientEmail: sanitizeOptionalEmail(payload.recipientEmail),
     employeeName: sanitizeString(payload.employeeName, BLUEPRINT_LIMITS.EMPLOYEE_NAME_MAX, 'Pegawai Sekolah'),
     role: payload.role,
     employmentStatus: payload.employmentStatus,
@@ -154,6 +218,56 @@ function buildValidatedPayrollFields(ownerId: string, payload: PayrollInputPaylo
     periodMonth: sanitizePeriodMonth(payload.periodMonth),
     dateLabel: sanitizeString(payload.dateLabel, BLUEPRINT_LIMITS.DATE_LABEL_MAX, 'Hari Ini'),
     status: payload.status,
+    verificationCode,
+    driveLink: sanitizeDriveLink(payload.driveLink),
+  };
+}
+
+function buildSlipVerificationPayload(params: {
+  verificationCode: string;
+  slipId: string;
+  employeeName: string;
+  role: EmployeeRole;
+  employmentStatus: EmploymentStatus;
+  periodMonth: string;
+  dateLabel: string;
+  totalPay: number;
+  status: SlipStatus;
+  driveLink?: string;
+  settings: SchoolSettings;
+}) {
+  const sigUrl = (params.settings.treasurerSignatureUrl ?? '').slice(
+    0,
+    BLUEPRINT_LIMITS.SIGNATURE_URL_MAX
+  );
+  return {
+    verificationCode: params.verificationCode,
+    slipId: params.slipId,
+    employeeName: sanitizeString(params.employeeName, BLUEPRINT_LIMITS.EMPLOYEE_NAME_MAX, 'Pegawai Sekolah'),
+    role: params.role,
+    employmentStatus: params.employmentStatus,
+    periodMonth: sanitizePeriodMonth(params.periodMonth),
+    dateLabel: sanitizeString(params.dateLabel, BLUEPRINT_LIMITS.DATE_LABEL_MAX, 'Hari Ini'),
+    totalPay: clampNumber(params.totalPay, 0, BLUEPRINT_LIMITS.MAX_TOTAL),
+    status: params.status,
+    schoolName: sanitizeString(
+      params.settings.schoolName || DEFAULT_SETTINGS.schoolName,
+      BLUEPRINT_LIMITS.SCHOOL_NAME_MAX,
+      DEFAULT_SETTINGS.schoolName
+    ),
+    foundationTreasurerName: sanitizeString(
+      params.settings.foundationTreasurerName || DEFAULT_SETTINGS.foundationTreasurerName,
+      BLUEPRINT_LIMITS.FOUNDATION_TREASURER_NAME_MAX,
+      DEFAULT_SETTINGS.foundationTreasurerName
+    ),
+    foundationTreasurerNiy: sanitizeString(
+      params.settings.foundationTreasurerNiy || DEFAULT_SETTINGS.foundationTreasurerNiy,
+      BLUEPRINT_LIMITS.NIY_MAX,
+      DEFAULT_SETTINGS.foundationTreasurerNiy
+    ),
+    driveLink: sanitizeDriveLink(params.driveLink),
+    hasManualSignature: sigUrl.length > 0,
+    treasurerSignatureUrl: sigUrl,
   };
 }
 
@@ -174,7 +288,6 @@ export async function ensureInitialSetup(
   const sharedSettingsRef = doc(db, SETTINGS_COLLECTION, SHARED_SETTINGS_DOC_ID);
 
   try {
-    // Ensure bootstrapped admin has a visible entry in /admins
     if (normalized === BOOTSTRAP_ADMIN_EMAIL) {
       const adminRef = doc(db, ADMINS_COLLECTION, normalized);
       const adminSnap = await getDoc(adminRef);
@@ -197,7 +310,6 @@ export async function ensureInitialSetup(
     const sharedSnap = await getDoc(sharedSettingsRef);
     if (sharedSnap.exists()) return;
 
-    // Check legacy per-user settings document to migrate seamlessly
     const legacySettingsRef = doc(db, SETTINGS_COLLECTION, uid);
     const legacySnap = await getDoc(legacySettingsRef);
 
@@ -224,6 +336,10 @@ export async function ensureInitialSetup(
           legacy.foundationTreasurerNiy || DEFAULT_SETTINGS.foundationTreasurerNiy,
           BLUEPRINT_LIMITS.NIY_MAX,
           DEFAULT_SETTINGS.foundationTreasurerNiy
+        ),
+        treasurerSignatureUrl: (legacy.treasurerSignatureUrl ?? '').slice(
+          0,
+          BLUEPRINT_LIMITS.SIGNATURE_URL_MAX
         ),
         rateMengajar: clampNumber(
           legacy.rateMengajar ?? DEFAULT_SETTINGS.rateMengajar,
@@ -257,6 +373,7 @@ export async function ensureInitialSetup(
             empBatch.set(empRef, {
               ownerId: uid,
               fullName: sanitizeString(r.employeeName, BLUEPRINT_LIMITS.EMPLOYEE_NAME_MAX, 'Pegawai Sekolah'),
+              email: '',
               role: r.role === 'Karyawan' ? 'Karyawan' : 'Guru',
               employmentStatus: r.employmentStatus || 'Tetap',
               position: r.role === 'Karyawan' ? 'Staf Sekolah' : 'Guru',
@@ -271,6 +388,7 @@ export async function ensureInitialSetup(
             const empRef = doc(collection(db, EMPLOYEES_COLLECTION), `emp_${uid.slice(0, 12)}_${index + 1}`);
             empBatch.set(empRef, {
               ...emp,
+              email: '',
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
             });
@@ -288,15 +406,20 @@ export async function ensureInitialSetup(
       DEFAULT_SETTINGS.treasurerName
     );
 
-    batch.set(sharedSettingsRef, {
+    const initialSettings: SchoolSettings = {
       ownerId: uid,
       schoolName: DEFAULT_SETTINGS.schoolName,
       treasurerName,
       foundationTreasurerName: DEFAULT_SETTINGS.foundationTreasurerName,
       foundationTreasurerNiy: DEFAULT_SETTINGS.foundationTreasurerNiy,
+      treasurerSignatureUrl: '',
       rateMengajar: DEFAULT_SETTINGS.rateMengajar,
       rateRapat: DEFAULT_SETTINGS.rateRapat,
       seededInitialData: true,
+    };
+
+    batch.set(sharedSettingsRef, {
+      ...initialSettings,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -304,8 +427,29 @@ export async function ensureInitialSetup(
     const samples = getInitialSampleRecords(uid);
     samples.forEach((item, index) => {
       const recordRef = doc(collection(db, PAYROLL_COLLECTION), `seed_${uid.slice(0, 12)}_${index + 1}`);
+      const code = item.verificationCode || buildFallbackVerificationCode(recordRef.id, item.periodMonth);
       batch.set(recordRef, {
         ...item,
+        verificationCode: code,
+        driveLink: '',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      const verRef = doc(db, SLIP_VERIFICATIONS_COLLECTION, code);
+      batch.set(verRef, {
+        ...buildSlipVerificationPayload({
+          verificationCode: code,
+          slipId: recordRef.id,
+          employeeName: item.employeeName,
+          role: item.role,
+          employmentStatus: item.employmentStatus,
+          periodMonth: item.periodMonth,
+          dateLabel: item.dateLabel,
+          totalPay: item.totalPay,
+          status: item.status,
+          driveLink: '',
+          settings: initialSettings,
+        }),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -316,6 +460,7 @@ export async function ensureInitialSetup(
       const empRef = doc(collection(db, EMPLOYEES_COLLECTION), `emp_${uid.slice(0, 12)}_${index + 1}`);
       batch.set(empRef, {
         ...emp,
+        email: '',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -345,6 +490,7 @@ export function subscribeToSettings(
             data.foundationTreasurerName || DEFAULT_SETTINGS.foundationTreasurerName,
           foundationTreasurerNiy:
             data.foundationTreasurerNiy || DEFAULT_SETTINGS.foundationTreasurerNiy,
+          treasurerSignatureUrl: data.treasurerSignatureUrl || '',
         });
       } else {
         onData({
@@ -353,6 +499,7 @@ export function subscribeToSettings(
           treasurerName: DEFAULT_SETTINGS.treasurerName,
           foundationTreasurerName: DEFAULT_SETTINGS.foundationTreasurerName,
           foundationTreasurerNiy: DEFAULT_SETTINGS.foundationTreasurerNiy,
+          treasurerSignatureUrl: '',
           rateMengajar: DEFAULT_SETTINGS.rateMengajar,
           rateRapat: DEFAULT_SETTINGS.rateRapat,
           seededInitialData: false,
@@ -373,6 +520,16 @@ export function subscribeToSettings(
   );
 }
 
+function sortPayrollRecords(items: PayrollRecord[]): PayrollRecord[] {
+  return items.sort((a, b) => {
+    const monthDiff = b.periodMonth.localeCompare(a.periodMonth);
+    if (monthDiff !== 0) return monthDiff;
+    const timeDiff = toMillis(b.createdAt) - toMillis(a.createdAt);
+    if (timeDiff !== 0) return timeDiff;
+    return b.dateLabel.localeCompare(a.dateLabel);
+  });
+}
+
 export function subscribeToPayrollRecords(
   onData: (records: PayrollRecord[]) => void,
   onError?: (err: Error) => void
@@ -386,14 +543,41 @@ export function subscribeToPayrollRecords(
         id: d.id,
         ...(d.data() as Omit<PayrollRecord, 'id'>),
       }));
-      items.sort((a, b) => {
-        const monthDiff = b.periodMonth.localeCompare(a.periodMonth);
-        if (monthDiff !== 0) return monthDiff;
-        const timeDiff = toMillis(b.createdAt) - toMillis(a.createdAt);
-        if (timeDiff !== 0) return timeDiff;
-        return b.dateLabel.localeCompare(a.dateLabel);
-      });
-      onData(items);
+      onData(sortPayrollRecords(items));
+    },
+    (error) => {
+      if (onError) {
+        try {
+          handleFirestoreError(error, OperationType.LIST, path);
+        } catch (wrapped) {
+          onError(wrapped as Error);
+        }
+      } else {
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    }
+  );
+}
+
+export function subscribeToMyPayrollRecords(
+  email: string,
+  onData: (records: PayrollRecord[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const normalized = normalizeEmail(email);
+  const path = `${PAYROLL_COLLECTION}?recipientEmail=${normalized}`;
+  const q = query(
+    collection(db, PAYROLL_COLLECTION),
+    where('recipientEmail', '==', normalized)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items: PayrollRecord[] = snapshot.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<PayrollRecord, 'id'>),
+      }));
+      onData(sortPayrollRecords(items));
     },
     (error) => {
       if (onError) {
@@ -430,26 +614,72 @@ export async function updateSchoolProfile(
   schoolName: string,
   treasurerName: string,
   foundationTreasurerName: string,
-  foundationTreasurerNiy: string
+  foundationTreasurerNiy: string,
+  treasurerSignatureUrl?: string,
+  recordsForVerificationSync?: PayrollRecord[]
 ): Promise<void> {
   const path = `${SETTINGS_COLLECTION}/${SHARED_SETTINGS_DOC_ID}`;
   const settingsRef = doc(db, SETTINGS_COLLECTION, SHARED_SETTINGS_DOC_ID);
+  const cleanSchoolName = sanitizeString(
+    schoolName,
+    BLUEPRINT_LIMITS.SCHOOL_NAME_MAX,
+    DEFAULT_SETTINGS.schoolName
+  );
+  const cleanTreasurerName = sanitizeString(
+    treasurerName,
+    BLUEPRINT_LIMITS.TREASURER_NAME_MAX,
+    DEFAULT_SETTINGS.treasurerName
+  );
+  const cleanFoundationName = sanitizeString(
+    foundationTreasurerName,
+    BLUEPRINT_LIMITS.FOUNDATION_TREASURER_NAME_MAX,
+    DEFAULT_SETTINGS.foundationTreasurerName
+  );
+  const cleanFoundationNiy = sanitizeString(
+    foundationTreasurerNiy,
+    BLUEPRINT_LIMITS.NIY_MAX,
+    DEFAULT_SETTINGS.foundationTreasurerNiy
+  );
+  const cleanSigUrl = (treasurerSignatureUrl ?? '').slice(
+    0,
+    BLUEPRINT_LIMITS.SIGNATURE_URL_MAX
+  );
+
   try {
     await updateDoc(settingsRef, {
-      schoolName: sanitizeString(schoolName, BLUEPRINT_LIMITS.SCHOOL_NAME_MAX, DEFAULT_SETTINGS.schoolName),
-      treasurerName: sanitizeString(treasurerName, BLUEPRINT_LIMITS.TREASURER_NAME_MAX, DEFAULT_SETTINGS.treasurerName),
-      foundationTreasurerName: sanitizeString(
-        foundationTreasurerName,
-        BLUEPRINT_LIMITS.FOUNDATION_TREASURER_NAME_MAX,
-        DEFAULT_SETTINGS.foundationTreasurerName
-      ),
-      foundationTreasurerNiy: sanitizeString(
-        foundationTreasurerNiy,
-        BLUEPRINT_LIMITS.NIY_MAX,
-        DEFAULT_SETTINGS.foundationTreasurerNiy
-      ),
+      schoolName: cleanSchoolName,
+      treasurerName: cleanTreasurerName,
+      foundationTreasurerName: cleanFoundationName,
+      foundationTreasurerNiy: cleanFoundationNiy,
+      treasurerSignatureUrl: cleanSigUrl,
       updatedAt: serverTimestamp(),
     });
+
+    // Keep existing QR verification docs in sync with updated signatory / signature image
+    if (recordsForVerificationSync && recordsForVerificationSync.length > 0) {
+      const withCodes = recordsForVerificationSync.filter(
+        (r) => r.verificationCode && BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(r.verificationCode)
+      );
+      if (withCodes.length > 0) {
+        await Promise.all(
+          withCodes.slice(0, 150).map(async (rec) => {
+            const code = rec.verificationCode as string;
+            const verRef = doc(db, SLIP_VERIFICATIONS_COLLECTION, code);
+            const snap = await getDoc(verRef);
+            if (snap.exists()) {
+              await updateDoc(verRef, {
+                schoolName: cleanSchoolName,
+                foundationTreasurerName: cleanFoundationName,
+                foundationTreasurerNiy: cleanFoundationNiy,
+                hasManualSignature: cleanSigUrl.length > 0,
+                treasurerSignatureUrl: cleanSigUrl,
+                updatedAt: serverTimestamp(),
+              });
+            }
+          })
+        );
+      }
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -457,18 +687,42 @@ export async function updateSchoolProfile(
 
 export async function createPayrollRecord(
   uid: string,
-  payload: PayrollInputPayload
+  payload: PayrollInputPayload,
+  settings: SchoolSettings
 ): Promise<PayrollRecord> {
   const newRef = doc(collection(db, PAYROLL_COLLECTION));
   const path = `${PAYROLL_COLLECTION}/${newRef.id}`;
-  const validated = buildValidatedPayrollFields(uid, payload);
+  const verificationCode = generateVerificationCode(payload.periodMonth);
+  const validated = buildValidatedPayrollFields(uid, payload, verificationCode);
+
+  const batch = writeBatch(db);
+  batch.set(newRef, {
+    ...validated,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  const verRef = doc(db, SLIP_VERIFICATIONS_COLLECTION, verificationCode);
+  batch.set(verRef, {
+    ...buildSlipVerificationPayload({
+      verificationCode,
+      slipId: newRef.id,
+      employeeName: validated.employeeName,
+      role: validated.role,
+      employmentStatus: validated.employmentStatus,
+      periodMonth: validated.periodMonth,
+      dateLabel: validated.dateLabel,
+      totalPay: validated.totalPay,
+      status: validated.status,
+      driveLink: validated.driveLink,
+      settings,
+    }),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
 
   try {
-    await setDoc(newRef, {
-      ...validated,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    await batch.commit();
     return {
       id: newRef.id,
       ...validated,
@@ -481,14 +735,27 @@ export async function createPayrollRecord(
 export async function updateDraftPayrollRecord(
   uid: string,
   recordId: string,
-  payload: PayrollInputPayload
+  payload: PayrollInputPayload,
+  settings: SchoolSettings,
+  existingVerificationCode?: string
 ): Promise<PayrollRecord> {
   const path = `${PAYROLL_COLLECTION}/${recordId}`;
   const recordRef = doc(db, PAYROLL_COLLECTION, recordId);
-  const validated = buildValidatedPayrollFields(uid, payload);
+  const verificationCode =
+    existingVerificationCode &&
+    BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(existingVerificationCode)
+      ? existingVerificationCode
+      : generateVerificationCode(payload.periodMonth);
+  const validated = buildValidatedPayrollFields(uid, payload, verificationCode);
 
   try {
-    await updateDoc(recordRef, {
+    const verRef = doc(db, SLIP_VERIFICATIONS_COLLECTION, verificationCode);
+    const verSnap = await getDoc(verRef);
+    const batch = writeBatch(db);
+
+    batch.update(recordRef, {
+      employeeId: validated.employeeId,
+      recipientEmail: validated.recipientEmail,
       employeeName: validated.employeeName,
       role: validated.role,
       employmentStatus: validated.employmentStatus,
@@ -504,8 +771,51 @@ export async function updateDraftPayrollRecord(
       periodMonth: validated.periodMonth,
       dateLabel: validated.dateLabel,
       status: validated.status,
+      verificationCode: validated.verificationCode,
+      driveLink: validated.driveLink,
       updatedAt: serverTimestamp(),
     });
+
+    const verPayload = buildSlipVerificationPayload({
+      verificationCode,
+      slipId: recordId,
+      employeeName: validated.employeeName,
+      role: validated.role,
+      employmentStatus: validated.employmentStatus,
+      periodMonth: validated.periodMonth,
+      dateLabel: validated.dateLabel,
+      totalPay: validated.totalPay,
+      status: validated.status,
+      driveLink: validated.driveLink,
+      settings,
+    });
+
+    if (verSnap.exists()) {
+      batch.update(verRef, {
+        employeeName: verPayload.employeeName,
+        role: verPayload.role,
+        employmentStatus: verPayload.employmentStatus,
+        periodMonth: verPayload.periodMonth,
+        dateLabel: verPayload.dateLabel,
+        totalPay: verPayload.totalPay,
+        status: verPayload.status,
+        schoolName: verPayload.schoolName,
+        foundationTreasurerName: verPayload.foundationTreasurerName,
+        foundationTreasurerNiy: verPayload.foundationTreasurerNiy,
+        driveLink: verPayload.driveLink,
+        hasManualSignature: verPayload.hasManualSignature,
+        treasurerSignatureUrl: verPayload.treasurerSignatureUrl,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(verRef, {
+        ...verPayload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    await batch.commit();
     return {
       id: recordId,
       ...validated,
@@ -515,10 +825,134 @@ export async function updateDraftPayrollRecord(
   }
 }
 
-export async function deletePayrollRecord(recordId: string): Promise<void> {
+export async function updatePayrollElectronicSignatureMeta(
+  record: PayrollRecord,
+  settings: SchoolSettings,
+  driveLink: string
+): Promise<string> {
+  const cleanDriveLink = sanitizeDriveLink(driveLink);
+  const verificationCode =
+    record.verificationCode &&
+    BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(record.verificationCode)
+      ? record.verificationCode
+      : buildFallbackVerificationCode(record.id, record.periodMonth);
+
+  const path = `${PAYROLL_COLLECTION}/${record.id}`;
+  try {
+    const verRef = doc(db, SLIP_VERIFICATIONS_COLLECTION, verificationCode);
+    const verSnap = await getDoc(verRef);
+    const batch = writeBatch(db);
+
+    batch.update(doc(db, PAYROLL_COLLECTION, record.id), {
+      verificationCode,
+      driveLink: cleanDriveLink,
+      updatedAt: serverTimestamp(),
+    });
+
+    const verPayload = buildSlipVerificationPayload({
+      verificationCode,
+      slipId: record.id,
+      employeeName: record.employeeName,
+      role: record.role,
+      employmentStatus: record.employmentStatus,
+      periodMonth: record.periodMonth,
+      dateLabel: record.dateLabel,
+      totalPay: record.totalPay,
+      status: record.status,
+      driveLink: cleanDriveLink,
+      settings,
+    });
+
+    if (verSnap.exists()) {
+      batch.update(verRef, {
+        employeeName: verPayload.employeeName,
+        role: verPayload.role,
+        employmentStatus: verPayload.employmentStatus,
+        periodMonth: verPayload.periodMonth,
+        dateLabel: verPayload.dateLabel,
+        totalPay: verPayload.totalPay,
+        status: verPayload.status,
+        schoolName: verPayload.schoolName,
+        foundationTreasurerName: verPayload.foundationTreasurerName,
+        foundationTreasurerNiy: verPayload.foundationTreasurerNiy,
+        driveLink: verPayload.driveLink,
+        hasManualSignature: verPayload.hasManualSignature,
+        treasurerSignatureUrl: verPayload.treasurerSignatureUrl,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(verRef, {
+        ...verPayload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    await batch.commit();
+    return verificationCode;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function ensureSlipVerificationSynced(
+  record: PayrollRecord,
+  settings: SchoolSettings
+): Promise<string> {
+  const code =
+    record.verificationCode &&
+    BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(record.verificationCode)
+      ? record.verificationCode
+      : buildFallbackVerificationCode(record.id, record.periodMonth);
+
+  const verRef = doc(db, SLIP_VERIFICATIONS_COLLECTION, code);
+  try {
+    const verSnap = await getDoc(verRef);
+    if (verSnap.exists() && record.verificationCode === code) {
+      return code;
+    }
+    return await updatePayrollElectronicSignatureMeta(
+      record,
+      settings,
+      record.driveLink ?? ''
+    );
+  } catch {
+    return code;
+  }
+}
+
+export async function getSlipVerificationByCode(
+  code: string
+): Promise<SlipVerification | null> {
+  const cleanCode = code.trim().toUpperCase();
+  if (!BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(cleanCode)) {
+    return null;
+  }
+  const path = `${SLIP_VERIFICATIONS_COLLECTION}/${cleanCode}`;
+  try {
+    const snap = await getDoc(doc(db, SLIP_VERIFICATIONS_COLLECTION, cleanCode));
+    if (!snap.exists()) return null;
+    return snap.data() as SlipVerification;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function deletePayrollRecord(
+  recordId: string,
+  verificationCode?: string
+): Promise<void> {
   const path = `${PAYROLL_COLLECTION}/${recordId}`;
   try {
-    await deleteDoc(doc(db, PAYROLL_COLLECTION, recordId));
+    const batch = writeBatch(db);
+    batch.delete(doc(db, PAYROLL_COLLECTION, recordId));
+    if (
+      verificationCode &&
+      BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(verificationCode)
+    ) {
+      batch.delete(doc(db, SLIP_VERIFICATIONS_COLLECTION, verificationCode));
+    }
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -526,6 +960,7 @@ export async function deletePayrollRecord(recordId: string): Promise<void> {
 
 export interface EmployeeInputPayload {
   fullName: string;
+  email?: string;
   role: EmployeeRole;
   employmentStatus: EmploymentStatus;
   position?: string;
@@ -538,6 +973,7 @@ function buildValidatedEmployeeFields(ownerId: string, payload: EmployeeInputPay
   return {
     ownerId,
     fullName: sanitizeString(payload.fullName, BLUEPRINT_LIMITS.EMPLOYEE_NAME_MAX, 'Pegawai Sekolah'),
+    email: sanitizeOptionalEmail(payload.email),
     role: payload.role,
     employmentStatus: payload.employmentStatus,
     position: (payload.position ?? '').trim().slice(0, BLUEPRINT_LIMITS.POSITION_MAX),
@@ -579,20 +1015,79 @@ export function subscribeToEmployees(
   );
 }
 
+async function syncRecordsEmailForEmployee(
+  batch: ReturnType<typeof writeBatch>,
+  employeeId: string,
+  fullName: string,
+  newEmail: string,
+  previousEmail: string
+) {
+  const recSnap = await getDocs(collection(db, PAYROLL_COLLECTION));
+  const targetNameKey = fullName.trim().toLowerCase();
+
+  recSnap.docs.forEach((recDoc) => {
+    const rec = recDoc.data() as PayrollRecord;
+    const matchById = rec.employeeId === employeeId;
+    const matchByEmail =
+      previousEmail && normalizeEmail(rec.recipientEmail) === previousEmail;
+    const matchByName =
+      !rec.employeeId &&
+      rec.employeeName.trim().toLowerCase() === targetNameKey;
+
+    if (matchById || matchByEmail || matchByName) {
+      batch.update(recDoc.ref, {
+        employeeId,
+        recipientEmail: newEmail,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  });
+}
+
 export async function createEmployeeRecipient(
   uid: string,
+  adminEmail: string,
   payload: EmployeeInputPayload
 ): Promise<EmployeeRecipient> {
   const newRef = doc(collection(db, EMPLOYEES_COLLECTION));
   const path = `${EMPLOYEES_COLLECTION}/${newRef.id}`;
   const validated = buildValidatedEmployeeFields(uid, payload);
+  const addedBy = normalizeEmail(adminEmail) || BOOTSTRAP_ADMIN_EMAIL;
 
   try {
-    await setDoc(newRef, {
+    const batch = writeBatch(db);
+    batch.set(newRef, {
       ...validated,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+
+    if (validated.email) {
+      const staffRef = doc(db, STAFF_ACCESS_COLLECTION, validated.email);
+      const existingStaff = await getDoc(staffRef);
+      if (existingStaff.exists()) {
+        batch.update(staffRef, {
+          employeeId: newRef.id,
+          fullName: validated.fullName,
+          role: validated.role,
+          addedByEmail: addedBy,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.set(staffRef, {
+          email: validated.email,
+          employeeId: newRef.id,
+          fullName: validated.fullName,
+          role: validated.role,
+          addedByEmail: addedBy,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await syncRecordsEmailForEmployee(batch, newRef.id, validated.fullName, validated.email, '');
+    }
+
+    await batch.commit();
     return {
       id: newRef.id,
       ...validated,
@@ -604,16 +1099,22 @@ export async function createEmployeeRecipient(
 
 export async function updateEmployeeRecipient(
   uid: string,
+  adminEmail: string,
   employeeId: string,
-  payload: EmployeeInputPayload
+  payload: EmployeeInputPayload,
+  previousEmail?: string
 ): Promise<EmployeeRecipient> {
   const path = `${EMPLOYEES_COLLECTION}/${employeeId}`;
   const empRef = doc(db, EMPLOYEES_COLLECTION, employeeId);
   const validated = buildValidatedEmployeeFields(uid, payload);
+  const oldEmail = normalizeEmail(previousEmail);
+  const addedBy = normalizeEmail(adminEmail) || BOOTSTRAP_ADMIN_EMAIL;
 
   try {
-    await updateDoc(empRef, {
+    const batch = writeBatch(db);
+    batch.update(empRef, {
       fullName: validated.fullName,
+      email: validated.email,
       role: validated.role,
       employmentStatus: validated.employmentStatus,
       position: validated.position,
@@ -621,6 +1122,46 @@ export async function updateEmployeeRecipient(
       defaultAllowance: validated.defaultAllowance,
       updatedAt: serverTimestamp(),
     });
+
+    if (oldEmail && oldEmail !== validated.email) {
+      batch.delete(doc(db, STAFF_ACCESS_COLLECTION, oldEmail));
+    }
+
+    if (validated.email) {
+      const staffRef = doc(db, STAFF_ACCESS_COLLECTION, validated.email);
+      const existingStaff = await getDoc(staffRef);
+      if (existingStaff.exists()) {
+        batch.update(staffRef, {
+          employeeId,
+          fullName: validated.fullName,
+          role: validated.role,
+          addedByEmail: addedBy,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.set(staffRef, {
+          email: validated.email,
+          employeeId,
+          fullName: validated.fullName,
+          role: validated.role,
+          addedByEmail: addedBy,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+
+    if (oldEmail !== validated.email || validated.email) {
+      await syncRecordsEmailForEmployee(
+        batch,
+        employeeId,
+        validated.fullName,
+        validated.email,
+        oldEmail
+      );
+    }
+
+    await batch.commit();
     return {
       id: employeeId,
       ...validated,
@@ -630,10 +1171,19 @@ export async function updateEmployeeRecipient(
   }
 }
 
-export async function deleteEmployeeRecipient(employeeId: string): Promise<void> {
+export async function deleteEmployeeRecipient(
+  employeeId: string,
+  email?: string
+): Promise<void> {
   const path = `${EMPLOYEES_COLLECTION}/${employeeId}`;
+  const normalized = normalizeEmail(email);
   try {
-    await deleteDoc(doc(db, EMPLOYEES_COLLECTION, employeeId));
+    const batch = writeBatch(db);
+    batch.delete(doc(db, EMPLOYEES_COLLECTION, employeeId));
+    if (normalized) {
+      batch.delete(doc(db, STAFF_ACCESS_COLLECTION, normalized));
+    }
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -654,6 +1204,7 @@ export async function importEmployeesFromRecords(
     if (!key || existingNames.has(key) || uniqueMap.has(key)) return;
     uniqueMap.set(key, {
       fullName: r.employeeName,
+      email: r.recipientEmail || '',
       role: r.role,
       employmentStatus: r.employmentStatus,
       position: r.role === 'Guru' ? 'Guru' : 'Staf Sekolah',
@@ -687,6 +1238,8 @@ export interface AdminInputPayload {
   email: string;
   fullName: string;
   roleLabel: string;
+  signatureUrl?: string;
+  useAsQrSignature?: boolean;
 }
 
 export function subscribeToAdmins(
@@ -747,6 +1300,10 @@ export async function addAdminUser(
     BLUEPRINT_LIMITS.ADMIN_ROLE_MAX,
     'Admin'
   );
+  const signatureUrl = (payload.signatureUrl ?? '').slice(
+    0,
+    BLUEPRINT_LIMITS.SIGNATURE_URL_MAX
+  );
 
   const adminRef = doc(db, ADMINS_COLLECTION, normalized);
   const path = `${ADMINS_COLLECTION}/${normalized}`;
@@ -761,16 +1318,25 @@ export async function addAdminUser(
       email: normalized,
       fullName,
       roleLabel,
+      signatureUrl,
       addedByEmail: addedBy,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+
+    if (payload.useAsQrSignature && signatureUrl) {
+      await updateDoc(doc(db, SETTINGS_COLLECTION, SHARED_SETTINGS_DOC_ID), {
+        treasurerSignatureUrl: signatureUrl,
+        updatedAt: serverTimestamp(),
+      });
+    }
 
     return {
       id: normalized,
       email: normalized,
       fullName,
       roleLabel,
+      signatureUrl,
       addedByEmail: addedBy,
     };
   } catch (error) {
@@ -783,11 +1349,15 @@ export async function addAdminUser(
 
 export async function updateAdminUser(
   adminEmail: string,
-  payload: Pick<AdminInputPayload, 'fullName' | 'roleLabel'>
+  payload: Pick<AdminInputPayload, 'fullName' | 'roleLabel' | 'signatureUrl' | 'useAsQrSignature'>
 ): Promise<void> {
   const normalized = normalizeEmail(adminEmail);
   const path = `${ADMINS_COLLECTION}/${normalized}`;
   const adminRef = doc(db, ADMINS_COLLECTION, normalized);
+  const signatureUrl = (payload.signatureUrl ?? '').slice(
+    0,
+    BLUEPRINT_LIMITS.SIGNATURE_URL_MAX
+  );
   try {
     await updateDoc(adminRef, {
       fullName: sanitizeString(
@@ -800,8 +1370,16 @@ export async function updateAdminUser(
         BLUEPRINT_LIMITS.ADMIN_ROLE_MAX,
         'Admin'
       ),
+      signatureUrl,
       updatedAt: serverTimestamp(),
     });
+
+    if (payload.useAsQrSignature) {
+      await updateDoc(doc(db, SETTINGS_COLLECTION, SHARED_SETTINGS_DOC_ID), {
+        treasurerSignatureUrl: signatureUrl,
+        updatedAt: serverTimestamp(),
+      });
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }

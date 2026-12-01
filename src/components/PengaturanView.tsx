@@ -20,6 +20,7 @@ import {
   SchoolSettings,
 } from '../types/payroll';
 import { normalizeEmail } from '../services/payrollService';
+import { SignatureUploader } from './SignatureUploader';
 
 interface PengaturanViewProps {
   settings: SchoolSettings;
@@ -30,7 +31,8 @@ interface PengaturanViewProps {
     schoolName: string,
     treasurerName: string,
     foundationTreasurerName: string,
-    foundationTreasurerNiy: string
+    foundationTreasurerNiy: string,
+    treasurerSignatureUrl: string
   ) => Promise<void>;
   onAddAdmin: () => void;
   onEditAdmin: (admin: AdminUser) => void;
@@ -65,6 +67,9 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
   const [foundationTreasurerNiy, setFoundationTreasurerNiy] = useState(
     settings.foundationTreasurerNiy || DEFAULT_SETTINGS.foundationTreasurerNiy
   );
+  const [treasurerSignatureUrl, setTreasurerSignatureUrl] = useState(
+    settings.treasurerSignatureUrl || ''
+  );
   const [savingTariff, setSavingTariff] = useState(false);
   const [savingSchool, setSavingSchool] = useState(false);
   const [confirmDeleteEmail, setConfirmDeleteEmail] = useState<string | null>(
@@ -85,6 +90,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
     setFoundationTreasurerNiy(
       settings.foundationTreasurerNiy || DEFAULT_SETTINGS.foundationTreasurerNiy
     );
+    setTreasurerSignatureUrl(settings.treasurerSignatureUrl || '');
   }, [settings]);
 
   const handleTariffSubmit = async (e: React.FormEvent) => {
@@ -114,9 +120,10 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
         schoolName,
         treasurerName,
         foundationTreasurerName,
-        foundationTreasurerNiy
+        foundationTreasurerNiy,
+        treasurerSignatureUrl
       );
-      onNotify('Data sekolah & penanda tangan berhasil disimpan');
+      onNotify('Data sekolah & tanda tangan QR berhasil disimpan');
     } finally {
       setSavingSchool(false);
     }
@@ -287,6 +294,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                           <p className="text-xs text-[#404752] truncate">
                             {admin.email} · {admin.roleLabel}
                             {isBootstrap ? ' · Utama' : ''}
+                            {admin.signatureUrl ? ' · TTD QR Tersimpan' : ''}
                           </p>
                         </div>
 
@@ -427,6 +435,15 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                 className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0B1C30] tabular-nums focus:border-[#005EA4] focus:ring-1 focus:ring-[#005EA4] focus:outline-none"
               />
             </label>
+
+            <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1]">
+              <SignatureUploader
+                value={treasurerSignatureUrl}
+                onChange={setTreasurerSignatureUrl}
+                label="Tanda Tangan Aktif Bendahara (Bahan QR Code)"
+                helperText="Tanda tangan ini juga dapat diunggah langsung saat Tambah/Edit Admin, dan otomatis digabungkan ke QR Code setiap slip gaji."
+              />
+            </div>
 
             <button
               type="submit"

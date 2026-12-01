@@ -20,6 +20,7 @@ import { downloadMonthlyRecapPdf } from '../utils/pdfExport';
 interface RiwayatViewProps {
   records: PayrollRecord[];
   settings: SchoolSettings;
+  readOnlyMemberMode?: boolean;
   onSelectRecord: (record: PayrollRecord) => void;
   onNotify: (message: string) => void;
 }
@@ -27,6 +28,7 @@ interface RiwayatViewProps {
 export const RiwayatView: React.FC<RiwayatViewProps> = ({
   records,
   settings,
+  readOnlyMemberMode = false,
   onSelectRecord,
   onNotify,
 }) => {
@@ -45,13 +47,15 @@ export const RiwayatView: React.FC<RiwayatViewProps> = ({
       const matchSearch =
         !q ||
         item.employeeName.toLowerCase().includes(q) ||
-        item.employmentStatus.toLowerCase().includes(q);
-      const matchRole = roleFilter === 'all' || item.role === roleFilter;
+        item.employmentStatus.toLowerCase().includes(q) ||
+        formatPeriodMonthLong(item.periodMonth).toLowerCase().includes(q);
+      const matchRole =
+        readOnlyMemberMode || roleFilter === 'all' || item.role === roleFilter;
       const matchMonth =
         selectedMonth === 'all' || item.periodMonth === selectedMonth;
       return matchSearch && matchRole && matchMonth;
     });
-  }, [records, searchQuery, roleFilter, selectedMonth]);
+  }, [records, searchQuery, roleFilter, selectedMonth, readOnlyMemberMode]);
 
   const groupedByMonth = useMemo(() => {
     const map = new Map<string, PayrollRecord[]>();
@@ -84,13 +88,17 @@ export const RiwayatView: React.FC<RiwayatViewProps> = ({
       {/* Header Summary */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold text-[#0B1C30]">Riwayat Gaji</h2>
+          <h2 className="text-lg font-semibold text-[#0B1C30]">
+            {readOnlyMemberMode ? 'Riwayat Gaji Saya' : 'Riwayat Gaji'}
+          </h2>
           <p className="text-xs text-[#404752]">
-            Arsip perhitungan guru &amp; karyawan · {filteredRecords.length} catatan
+            {readOnlyMemberMode
+              ? `Daftar slip gaji pribadi Anda · ${filteredRecords.length} slip tersedia`
+              : `Arsip perhitungan guru & karyawan · ${filteredRecords.length} catatan`}
           </p>
         </div>
 
-        {availableMonths.length > 0 && (
+        {!readOnlyMemberMode && availableMonths.length > 0 && (
           <button
             type="button"
             onClick={() =>
@@ -115,37 +123,50 @@ export const RiwayatView: React.FC<RiwayatViewProps> = ({
       {/* Search Bar & Filter Controls */}
       <section aria-label="Pencarian dan Filter" className="flex flex-col gap-3">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-          <label className="relative flex items-center md:col-span-6">
+          <label
+            className={`relative flex items-center ${
+              readOnlyMemberMode ? 'md:col-span-8' : 'md:col-span-6'
+            }`}
+          >
             <Search className="w-4 h-4 text-[#707783] absolute left-3.5 pointer-events-none" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari nama guru atau karyawan..."
+              placeholder={
+                readOnlyMemberMode
+                  ? 'Cari berdasarkan bulan atau status...'
+                  : 'Cari nama guru atau karyawan...'
+              }
               className="w-full min-h-[48px] pl-10 pr-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0B1C30] placeholder:text-[#707783] focus:border-[#005EA4] focus:ring-1 focus:ring-[#005EA4] focus:outline-none"
             />
           </label>
 
-          <div className="md:col-span-6 flex items-center gap-2 overflow-x-auto pb-0.5">
-            {(['all', 'Guru', 'Karyawan'] as const).map((type) => {
-              const active = roleFilter === type;
-              const label = type === 'all' ? 'Semua' : type;
-              return (
-                <button
-                  key={type}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setRoleFilter(type)}
-                  className={`min-h-[40px] px-4 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
-                    active
-                      ? 'bg-[#D3E4FF] text-[#001C38] border-[#005EA4]'
-                      : 'bg-white text-[#404752] border-[#CBD5E1] hover:bg-[#EFF4FF]'
-                  }`}
-                >
-                  {label}
-                </button>
-              );
-            })}
+          <div
+            className={`${
+              readOnlyMemberMode ? 'md:col-span-4 md:justify-end' : 'md:col-span-6'
+            } flex items-center gap-2 overflow-x-auto pb-0.5`}
+          >
+            {!readOnlyMemberMode &&
+              (['all', 'Guru', 'Karyawan'] as const).map((type) => {
+                const active = roleFilter === type;
+                const label = type === 'all' ? 'Semua' : type;
+                return (
+                  <button
+                    key={type}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setRoleFilter(type)}
+                    className={`min-h-[40px] px-4 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+                      active
+                        ? 'bg-[#D3E4FF] text-[#001C38] border-[#005EA4]'
+                        : 'bg-white text-[#404752] border-[#CBD5E1] hover:bg-[#EFF4FF]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
 
             <div className="relative flex items-center shrink-0">
               <Calendar className="w-4 h-4 text-[#005EA4] absolute left-3 pointer-events-none" />
@@ -171,10 +192,14 @@ export const RiwayatView: React.FC<RiwayatViewProps> = ({
       {groupedByMonth.length === 0 ? (
         <div className="bg-white rounded-2xl p-8 text-center shadow-[0_2px_12px_rgba(11,28,48,0.06)]">
           <p className="text-base font-semibold text-[#0B1C30]">
-            Tidak ada catatan yang sesuai
+            {records.length === 0 && readOnlyMemberMode
+              ? 'Belum ada slip gaji untuk akun Anda'
+              : 'Tidak ada catatan yang sesuai'}
           </p>
           <p className="text-sm text-[#404752] mt-1">
-            Ubah kata kunci pencarian atau pilih filter bulan lainnya.
+            {records.length === 0 && readOnlyMemberMode
+              ? 'Slip gaji akan muncul di sini setelah admin mencatat gaji dan menautkan email Anda.'
+              : 'Ubah kata kunci pencarian atau pilih filter bulan lainnya.'}
           </p>
         </div>
       ) : (
@@ -193,14 +218,16 @@ export const RiwayatView: React.FC<RiwayatViewProps> = ({
                     </span>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => handleDownloadMonthRecap(monthKey)}
-                    className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl bg-white text-[#005EA4] border border-[#CBD5E1] text-xs font-semibold hover:bg-[#EAF1FF] active:scale-[0.98] transition-transform cursor-pointer whitespace-nowrap"
-                  >
-                    <FileDown className="w-3.5 h-3.5 shrink-0" />
-                    <span>Rekap PDF</span>
-                  </button>
+                  {!readOnlyMemberMode && (
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadMonthRecap(monthKey)}
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl bg-white text-[#005EA4] border border-[#CBD5E1] text-xs font-semibold hover:bg-[#EAF1FF] active:scale-[0.98] transition-transform cursor-pointer whitespace-nowrap"
+                    >
+                      <FileDown className="w-3.5 h-3.5 shrink-0" />
+                      <span>Rekap PDF</span>
+                    </button>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">

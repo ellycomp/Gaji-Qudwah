@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { GraduationCap, Save, User, X } from 'lucide-react';
+import { GraduationCap, Mail, Save, User, X } from 'lucide-react';
 import {
   BLUEPRINT_LIMITS,
   EmployeeRecipient,
@@ -8,7 +8,7 @@ import {
   formatNumberInput,
   parseNumericInput,
 } from '../types/payroll';
-import { EmployeeInputPayload } from '../services/payrollService';
+import { EmployeeInputPayload, normalizeEmail } from '../services/payrollService';
 
 interface EmployeeFormModalProps {
   isOpen: boolean;
@@ -30,6 +30,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
 }) => {
   const [role, setRole] = useState<EmployeeRole>(initialRole);
   const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
   const [employmentStatus, setEmploymentStatus] =
     useState<EmploymentStatus>('Tetap');
   const [position, setPosition] = useState('');
@@ -44,6 +45,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
     if (editingEmployee) {
       setRole(editingEmployee.role);
       setFullName(editingEmployee.fullName);
+      setEmail(editingEmployee.email ?? '');
       setEmploymentStatus(editingEmployee.employmentStatus);
       setPosition(editingEmployee.position ?? '');
       setBaseSalaryText(formatNumberInput(editingEmployee.defaultBaseSalary));
@@ -51,6 +53,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
     } else {
       setRole(initialRole);
       setFullName('');
+      setEmail('');
       setEmploymentStatus('Tetap');
       setPosition('');
       setBaseSalaryText(initialRole === 'Guru' ? '2.500.000' : '1.800.000');
@@ -89,11 +92,22 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
       return;
     }
 
+    const normalizedEmail = normalizeEmail(email);
+    if (
+      normalizedEmail &&
+      (normalizedEmail.length > BLUEPRINT_LIMITS.EMAIL_MAX ||
+        !BLUEPRINT_LIMITS.EMAIL_PATTERN.test(normalizedEmail))
+    ) {
+      setError('Format email akun Google tidak valid (contoh: nama@gmail.com).');
+      return;
+    }
+
     setIsSaving(true);
     try {
       await onSave(
         {
           fullName: trimmed,
+          email: normalizedEmail,
           role,
           employmentStatus,
           position: position.trim(),
@@ -117,9 +131,9 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="employee-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0B1C30]/45 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0B1C30]/45 backdrop-blur-[2px] overflow-y-auto"
     >
-      <div className="w-full max-w-lg bg-white rounded-2xl shadow-xl border border-[#CBD5E1] overflow-hidden screen-enter">
+      <div className="w-full max-w-lg bg-white rounded-2xl shadow-xl border border-[#CBD5E1] overflow-hidden screen-enter my-auto">
         <div className="px-5 py-4 border-b border-[#E2E8F0] flex items-center justify-between gap-3">
           <div>
             <h2
@@ -133,7 +147,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
                   : 'Tambah Karyawan Penerima Gaji'}
             </h2>
             <p className="text-xs text-[#404752]">
-              Simpan data dasar agar lebih cepat saat menghitung slip gaji
+              Daftarkan data &amp; email Google agar pegawai bisa melihat slip gajinya sendiri
             </p>
           </div>
           <button
@@ -146,7 +160,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 flex flex-col gap-4">
+        <form onSubmit={handleSubmit} className="p-5 flex flex-col gap-4 max-h-[82vh] overflow-y-auto">
           {/* Role Switcher */}
           <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-[#EFF4FF] border border-[#CBD5E1]">
             <button
@@ -202,6 +216,29 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
               }
               className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0B1C30] placeholder:text-[#707783] focus:border-[#005EA4] focus:ring-1 focus:ring-[#005EA4] focus:outline-none"
             />
+          </label>
+
+          <label className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-[#404752]">
+                Email Akun Google (untuk Login Pegawai)
+              </span>
+              <span className="text-[11px] text-[#707783]">Opsional</span>
+            </div>
+            <div className="relative flex items-center">
+              <Mail className="w-4 h-4 text-[#707783] absolute left-3.5 pointer-events-none" />
+              <input
+                type="email"
+                maxLength={BLUEPRINT_LIMITS.EMAIL_MAX}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="contoh: guru.qudwah@gmail.com"
+                className="w-full min-h-[46px] pl-10 pr-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0B1C30] placeholder:text-[#707783] focus:border-[#005EA4] focus:ring-1 focus:ring-[#005EA4] focus:outline-none"
+              />
+            </div>
+            <span className="text-[11px] text-[#707783]">
+              Jika diisi, {isGuru ? 'guru' : 'karyawan'} dapat login dengan email ini untuk melihat &amp; mengunduh slip gajinya sendiri.
+            </span>
           </label>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">

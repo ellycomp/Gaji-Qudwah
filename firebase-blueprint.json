@@ -2,7 +2,7 @@
   "entities": {
     "SchoolSettings": {
       "title": "SchoolSettings",
-      "description": "Konfigurasi tarif honorarium dan identitas sekolah milik pengguna.",
+      "description": "Konfigurasi tarif honorarium, identitas sekolah, dan tanda tangan bendahara yayasan.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -34,6 +34,11 @@
           "description": "Nomor Induk Yayasan (NIY) Bendahara Yayasan.",
           "minLength": 1,
           "maxLength": 40
+        },
+        "treasurerSignatureUrl": {
+          "type": "string",
+          "description": "Data URL PNG tanda tangan manual Bendahara Yayasan untuk tanda tangan elektronik QR.",
+          "maxLength": 80000
         },
         "rateMengajar": {
           "type": "number",
@@ -79,6 +84,16 @@
           "description": "UID pemilik catatan gaji.",
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "employeeId": {
+          "type": "string",
+          "description": "ID dokumen penerima gaji di koleksi employees (opsional).",
+          "maxLength": 128
+        },
+        "recipientEmail": {
+          "type": "string",
+          "description": "Email Google penerima gaji untuk akses riwayat pribadi (opsional).",
+          "maxLength": 128
         },
         "employeeName": {
           "type": "string",
@@ -149,6 +164,16 @@
           "enum": ["Draft", "Lunas"],
           "description": "Status penyelesaian slip gaji."
         },
+        "verificationCode": {
+          "type": "string",
+          "description": "Kode unik tanda tangan elektronik sistem untuk slip gaji.",
+          "maxLength": 40
+        },
+        "driveLink": {
+          "type": "string",
+          "description": "Link Google Drive file slip gaji (opsional).",
+          "maxLength": 500
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -183,7 +208,7 @@
     },
     "EmployeeRecipient": {
       "title": "EmployeeRecipient",
-      "description": "Daftar guru dan karyawan penerima gaji beserta pengaturan komponen gaji default.",
+      "description": "Daftar guru dan karyawan penerima gaji beserta pengaturan komponen gaji default dan email login.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -197,6 +222,11 @@
           "description": "Nama lengkap guru atau karyawan penerima gaji.",
           "minLength": 1,
           "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "description": "Email Google pegawai untuk akses riwayat gaji pribadi (opsional).",
+          "maxLength": 128
         },
         "role": {
           "type": "string",
@@ -245,7 +275,7 @@
     },
     "AdminUser": {
       "title": "AdminUser",
-      "description": "Daftar admin terdaftar yang diizinkan masuk dan mengelola aplikasi GajiKu Sekolah.",
+      "description": "Daftar admin terdaftar yang diizinkan masuk dan mengelola seluruh aplikasi GajiKu Sekolah.",
       "type": "object",
       "properties": {
         "email": {
@@ -266,6 +296,11 @@
           "description": "Jabatan atau peran admin di sekolah/yayasan.",
           "minLength": 1,
           "maxLength": 60
+        },
+        "signatureUrl": {
+          "type": "string",
+          "description": "Data URL PNG tanda tangan admin/bendahara untuk bahan QR Code.",
+          "maxLength": 80000
         },
         "addedByEmail": {
           "type": "string",
@@ -290,6 +325,181 @@
         "fullName",
         "roleLabel",
         "addedByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StaffAccess": {
+      "title": "StaffAccess",
+      "description": "Daftar akses baca-saja untuk guru dan karyawan terdaftar berdasarkan email Google.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Email Google guru atau karyawan dalam huruf kecil.",
+          "minLength": 5,
+          "maxLength": 128,
+          "pattern": "^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$"
+        },
+        "employeeId": {
+          "type": "string",
+          "description": "ID dokumen pegawai terkait di koleksi employees.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Nama lengkap guru atau karyawan.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["Guru", "Karyawan"],
+          "description": "Kategori pegawai."
+        },
+        "addedByEmail": {
+          "type": "string",
+          "description": "Email admin yang mendaftarkan akses staf.",
+          "minLength": 5,
+          "maxLength": 128,
+          "pattern": "^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan izin akses."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan terakhir."
+        }
+      },
+      "required": [
+        "email",
+        "employeeId",
+        "fullName",
+        "role",
+        "addedByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SlipVerification": {
+      "title": "SlipVerification",
+      "description": "Dokumen verifikasi publik keaslian tanda tangan elektronik QR Code slip gaji tanpa PII sensitif.",
+      "type": "object",
+      "properties": {
+        "verificationCode": {
+          "type": "string",
+          "description": "Kode unik tanda tangan elektronik slip gaji.",
+          "minLength": 8,
+          "maxLength": 40,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "slipId": {
+          "type": "string",
+          "description": "ID dokumen slip di koleksi payrollRecords.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "employeeName": {
+          "type": "string",
+          "description": "Nama penerima yang tertera pada slip.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["Guru", "Karyawan"],
+          "description": "Kategori pegawai."
+        },
+        "employmentStatus": {
+          "type": "string",
+          "enum": ["Tetap", "Honorer", "Kontrak"],
+          "description": "Status kepegawaian."
+        },
+        "periodMonth": {
+          "type": "string",
+          "description": "Periode bulan YYYY-MM.",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+          "maxLength": 7
+        },
+        "dateLabel": {
+          "type": "string",
+          "description": "Tanggal penerbitan slip.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "totalPay": {
+          "type": "number",
+          "description": "Total nominal gaji yang disahkan."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Draft", "Lunas"],
+          "description": "Status pengesahan slip."
+        },
+        "schoolName": {
+          "type": "string",
+          "description": "Nama sekolah penerbit.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "foundationTreasurerName": {
+          "type": "string",
+          "description": "Nama Bendahara Yayasan penanda tangan.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "foundationTreasurerNiy": {
+          "type": "string",
+          "description": "NIY Bendahara Yayasan.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "driveLink": {
+          "type": "string",
+          "description": "Tautan Google Drive dokumen slip gaji jika dilampirkan.",
+          "maxLength": 500
+        },
+        "hasManualSignature": {
+          "type": "boolean",
+          "description": "Menandakan apakah tanda tangan manual bendahara tertaut."
+        },
+        "treasurerSignatureUrl": {
+          "type": "string",
+          "description": "Data URL PNG tanda tangan manual Bendahara Yayasan.",
+          "maxLength": 80000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pengesahan pertama."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan terakhir."
+        }
+      },
+      "required": [
+        "verificationCode",
+        "slipId",
+        "employeeName",
+        "role",
+        "employmentStatus",
+        "periodMonth",
+        "dateLabel",
+        "totalPay",
+        "status",
+        "schoolName",
+        "foundationTreasurerName",
+        "foundationTreasurerNiy",
+        "hasManualSignature",
         "createdAt",
         "updatedAt"
       ]
@@ -318,7 +528,19 @@
       "schema": {
         "$ref": "#/entities/AdminUser"
       },
-      "description": "Daftar email admin terdaftar yang memiliki izin masuk aplikasi."
+      "description": "Daftar email admin terdaftar yang memiliki izin penuh masuk aplikasi."
+    },
+    "/staffAccess/{staffEmail}": {
+      "schema": {
+        "$ref": "#/entities/StaffAccess"
+      },
+      "description": "Daftar email guru dan karyawan terdaftar dengan akses baca-saja untuk riwayat pribadi."
+    },
+    "/slipVerifications/{verificationCode}": {
+      "schema": {
+        "$ref": "#/entities/SlipVerification"
+      },
+      "description": "Catatan verifikasi publik keaslian tanda tangan elektronik QR slip gaji berdasarkan kode unik."
     }
   }
 }

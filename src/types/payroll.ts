@@ -1,6 +1,7 @@
 export type EmployeeRole = 'Guru' | 'Karyawan';
 export type EmploymentStatus = 'Tetap' | 'Honorer' | 'Kontrak';
 export type SlipStatus = 'Draft' | 'Lunas';
+export type AccessRole = 'admin' | 'member';
 
 export interface SchoolSettings {
   ownerId: string;
@@ -8,6 +9,7 @@ export interface SchoolSettings {
   treasurerName: string;
   foundationTreasurerName?: string;
   foundationTreasurerNiy?: string;
+  treasurerSignatureUrl?: string;
   rateMengajar: number;
   rateRapat: number;
   seededInitialData: boolean;
@@ -18,6 +20,8 @@ export interface SchoolSettings {
 export interface PayrollRecord {
   id: string;
   ownerId: string;
+  employeeId?: string;
+  recipientEmail?: string;
   employeeName: string;
   role: EmployeeRole;
   employmentStatus: EmploymentStatus;
@@ -33,6 +37,8 @@ export interface PayrollRecord {
   periodMonth: string; // YYYY-MM
   dateLabel: string;
   status: SlipStatus;
+  verificationCode?: string;
+  driveLink?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -41,6 +47,7 @@ export interface EmployeeRecipient {
   id: string;
   ownerId: string;
   fullName: string;
+  email?: string;
   role: EmployeeRole;
   employmentStatus: EmploymentStatus;
   position?: string;
@@ -55,7 +62,39 @@ export interface AdminUser {
   email: string;
   fullName: string;
   roleLabel: string;
+  signatureUrl?: string;
   addedByEmail: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface StaffAccessRecord {
+  id: string;
+  email: string;
+  employeeId: string;
+  fullName: string;
+  role: EmployeeRole;
+  addedByEmail: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface SlipVerification {
+  verificationCode: string;
+  slipId: string;
+  employeeName: string;
+  role: EmployeeRole;
+  employmentStatus: EmploymentStatus;
+  periodMonth: string;
+  dateLabel: string;
+  totalPay: number;
+  status: SlipStatus;
+  schoolName: string;
+  foundationTreasurerName: string;
+  foundationTreasurerNiy: string;
+  driveLink?: string;
+  hasManualSignature: boolean;
+  treasurerSignatureUrl?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -67,11 +106,15 @@ export const BLUEPRINT_LIMITS = {
   TREASURER_NAME_MAX: 100,
   FOUNDATION_TREASURER_NAME_MAX: 100,
   NIY_MAX: 40,
+  SIGNATURE_URL_MAX: 80000,
   EMPLOYEE_NAME_MAX: 120,
   POSITION_MAX: 80,
   ADMIN_ROLE_MAX: 60,
   EMAIL_MAX: 128,
   EMAIL_PATTERN: /^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$/,
+  VERIFICATION_CODE_MAX: 40,
+  VERIFICATION_CODE_PATTERN: /^[A-Z0-9\-]{8,40}$/,
+  DRIVE_LINK_MAX: 500,
   DATE_LABEL_MAX: 40,
   PERIOD_PATTERN: /^[0-9]{4}-(0[1-9]|1[0-2])$/,
   MAX_HOURS: 1000,
@@ -88,6 +131,36 @@ export const DEFAULT_SETTINGS = {
   rateMengajar: 5000,
   rateRapat: 2500,
 };
+
+export function generateVerificationCode(periodMonth: string): string {
+  const ym = periodMonth.replace(/[^0-9]/g, '').slice(0, 6) || '202611';
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let suffix = '';
+  for (let i = 0; i < 6; i += 1) {
+    suffix += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return `GKS-${ym}-${suffix}`;
+}
+
+export function buildFallbackVerificationCode(
+  recordId: string,
+  periodMonth: string
+): string {
+  const ym = periodMonth.replace(/[^0-9]/g, '').slice(0, 6) || '202611';
+  const cleanId = recordId
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(-6)
+    .padStart(6, 'X');
+  return `GKS-${ym}-${cleanId}`;
+}
+
+export function buildSlipVerifyUrl(verificationCode: string): string {
+  if (typeof window === 'undefined') {
+    return `?verify=${encodeURIComponent(verificationCode)}`;
+  }
+  return `${window.location.origin}/?verify=${encodeURIComponent(verificationCode)}`;
+}
 
 export function formatRupiah(amount: number): string {
   const safe = Number.isFinite(amount) ? Math.max(0, Math.round(amount)) : 0;
@@ -186,6 +259,7 @@ export function getInitialSampleRecords(ownerId: string): Omit<PayrollRecord, 'i
       periodMonth: '2026-11',
       dateLabel: '28 Nov 2026',
       status: 'Lunas',
+      verificationCode: 'GKS-202611-SEED01',
     },
     {
       ownerId,
@@ -204,6 +278,7 @@ export function getInitialSampleRecords(ownerId: string): Omit<PayrollRecord, 'i
       periodMonth: '2026-11',
       dateLabel: '27 Nov 2026',
       status: 'Lunas',
+      verificationCode: 'GKS-202611-SEED02',
     },
     {
       ownerId,
@@ -222,6 +297,7 @@ export function getInitialSampleRecords(ownerId: string): Omit<PayrollRecord, 'i
       periodMonth: '2026-11',
       dateLabel: '26 Nov 2026',
       status: 'Lunas',
+      verificationCode: 'GKS-202611-SEED03',
     },
     {
       ownerId,
@@ -240,6 +316,7 @@ export function getInitialSampleRecords(ownerId: string): Omit<PayrollRecord, 'i
       periodMonth: '2026-11',
       dateLabel: '25 Nov 2026',
       status: 'Lunas',
+      verificationCode: 'GKS-202611-SEED04',
     },
     {
       ownerId,
@@ -258,6 +335,7 @@ export function getInitialSampleRecords(ownerId: string): Omit<PayrollRecord, 'i
       periodMonth: '2026-11',
       dateLabel: '24 Nov 2026',
       status: 'Lunas',
+      verificationCode: 'GKS-202611-SEED05',
     },
     {
       ownerId,
@@ -276,6 +354,7 @@ export function getInitialSampleRecords(ownerId: string): Omit<PayrollRecord, 'i
       periodMonth: '2026-10',
       dateLabel: '30 Okt 2026',
       status: 'Lunas',
+      verificationCode: 'GKS-202610-SEED06',
     },
     {
       ownerId,
@@ -294,6 +373,7 @@ export function getInitialSampleRecords(ownerId: string): Omit<PayrollRecord, 'i
       periodMonth: '2026-10',
       dateLabel: '29 Okt 2026',
       status: 'Lunas',
+      verificationCode: 'GKS-202610-SEED07',
     },
   ];
 }
