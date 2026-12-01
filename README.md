@@ -37,5 +37,21 @@ USERS, PEGAWAI, JABATAN, GAJI_POKOK, KOMPONEN_GAJI, ABSENSI, PENGGAJIAN, DETAIL_
 - Terapkan audit log, backup, validasi input, dan proteksi terhadap akses lintas pegawai.
 - Jangan gunakan data gaji nyata sebelum autentikasi, otorisasi, dan pengujian selesai.
 
-## Matriks hak akses\n| Fitur | Direktur | Bendahara | Karyawan |\n|---|---:|---:|---:|\n| Melihat seluruh data pegawai | Ya | Ya | Tidak |\n| Mengelola data dan komponen gaji | Ya | Ya | Tidak |\n| Memproses penggajian | Ya | Ya | Tidak |\n| Melihat seluruh riwayat penggajian | Ya | Ya | Tidak |\n| Melihat riwayat penggajian sendiri | Ya | Ya | Ya |\n| Mengunduh slip gaji sendiri | Ya | Ya | Ya |\n| Mengunduh slip milik pegawai lain | Ya | Ya | Tidak |\n\nIdentitas pengguna dipetakan melalui tab `USERS` dengan kolom: `uid`, `email`, `nama`, `role`, `employee_id`, `aktif`. Nilai role yang digunakan: `DIREKTUR`, `BENDAHARA`, `KARYAWAN`; kolom `aktif` harus bernilai `YA`.\n\n## Status saat ini
+## Matriks hak akses\n| Fitur | Direktur | Bendahara | Karyawan |\n|---|---:|---:|---:|\n| Melihat seluruh data pegawai | Ya | Ya | Tidak |\n| Mengelola data dan komponen gaji | Ya | Ya | Tidak |\n| Memproses penggajian | Ya | Ya | Tidak |\n| Melihat seluruh riwayat penggajian | Ya | Ya | Tidak |\n| Melihat riwayat penggajian sendiri | Ya | Ya | Ya |\n| Mengunduh slip gaji sendiri | Ya | Ya | Ya |\n| Mengunduh slip milik pegawai lain | Ya | Ya | Tidak |\n\nIdentitas pengguna dipetakan melalui tab `USERS` dengan kolom: `uid`, `email`, `nama`, `role`, `employee_id`, `aktif`. Nilai role yang digunakan: `DIREKTUR`, `BENDAHARA`, `KARYAWAN`; kolom `aktif` harus bernilai `YA`.\n\n## Tanda tangan elektronik dan verifikasi slip gaji
+
+Setiap slip gaji memiliki **nomor/kode unik yang dibuat otomatis oleh sistem**. Kode tersebut menjadi identitas slip dan tidak boleh dapat diubah oleh pengguna.
+
+Alur yang direncanakan:
+1. Bendahara mengunggah atau memilih gambar tanda tangan manual resminya melalui panel yang dilindungi hak akses.
+2. Sistem membuat PDF slip gaji dan menempatkan gambar tanda tangan bendahara pada area pengesahan.
+3. Sistem membuat kode unik untuk slip, misalnya kode acak yang tidak berurutan dan sulit ditebak.
+4. Sistem membuat satu QR Code pada PDF. QR Code berisi tautan ke halaman verifikasi resmi aplikasi, bukan sekadar tautan Drive mentah.
+5. Saat QR dipindai, halaman verifikasi mengambil data dari backend dan mencocokkan kode unik, status slip, serta berkas PDF yang tercatat.
+6. Halaman verifikasi menampilkan status **VALID** atau **TIDAK VALID**, nomor slip, nama pegawai (secukupnya), periode gaji, tanggal penerbitan, nama/jabatan penandatangan, dan tombol untuk membuka/mengunduh salinan slip yang terverifikasi sesuai kebijakan akses.
+
+Untuk menjaga keaslian, backend menyimpan ID file Google Drive, kode unik, status, waktu penerbitan, dan hash SHA-256 PDF final. Pemeriksaan membandingkan hash berkas yang tersimpan dengan berkas yang diterbitkan. Jika slip dibatalkan atau diterbitkan ulang, status/kode versi lama ditandai tidak berlaku dan tidak boleh tetap tampil VALID.
+
+**Catatan keamanan:** QR Code bukan tanda tangan digital tersertifikasi dan gambar tanda tangan manual yang ditempel pada PDF bukan tanda tangan elektronik tersertifikasi. Ini adalah mekanisme pengesahan visual dan verifikasi dokumen melalui sistem. Jangan membuat folder Drive atau tautan slip menjadi publik. Halaman verifikasi publik hanya menampilkan informasi minimum; akses ke PDF lengkap dapat dibatasi atau diberikan melalui tautan unduhan sementara dari backend.
+
+## Status saat ini
 Kerangka Flutter dan backend Firebase sudah disiapkan. Endpoint backend baru menyediakan pemeriksaan kesehatan dan validasi token; akses data penggajian sengaja belum diaktifkan. Spreadsheet dan folder Drive belum tersambung. Jangan masukkan data sensitif pada tahap ini.
