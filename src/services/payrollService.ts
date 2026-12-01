@@ -257,6 +257,21 @@ export async function ensureInitialSetup(uid: string, email?: string | null, dis
   await callAppsScript('sinkronisasiDataAwal', await user.getIdToken(), { displayName: displayName || '' });
 }
 
+
+// Prevent overlapping network requests when a previous poll is still running.
+function startPolling(load: () => Promise<void>, intervalMs = 15000): () => void {
+  let active = true;
+  let inFlight = false;
+  const run = async () => {
+    if (!active || inFlight) return;
+    inFlight = true;
+    try { await load(); } finally { inFlight = false; }
+  };
+  void run();
+  const timer = window.setInterval(() => void run(), intervalMs);
+  return () => { active = false; window.clearInterval(timer); };
+}
+
 export function subscribeToSettings(uid: string, onData: (settings: SchoolSettings) => void, onError?: (err: Error) => void): () => void {
   let active = true;
   const load = async () => {
@@ -277,9 +292,8 @@ export function subscribeToSettings(uid: string, onData: (settings: SchoolSettin
       });
     } catch (e) { if (active) onError?.(e instanceof Error ? e : new Error(String(e))); }
   };
-  void load();
-  const timer = window.setInterval(load, 15000);
-  return () => { active = false; window.clearInterval(timer); };
+  const stopPolling = startPolling(load);
+  return () => { active = false; stopPolling(); };
 }
 
 function sortPayrollRecords(items: PayrollRecord[]): PayrollRecord[] {
@@ -303,9 +317,8 @@ export function subscribeToPayrollRecords(onData: (records: PayrollRecord[]) => 
       if (active) onData(sortPayrollRecords(items));
     } catch (e) { if (active) onError?.(e instanceof Error ? e : new Error(String(e))); }
   };
-  void load();
-  const timer = window.setInterval(load, 15000);
-  return () => { active = false; window.clearInterval(timer); };
+  const stopPolling = startPolling(load);
+  return () => { active = false; stopPolling(); };
 }
 
 export function subscribeToMyPayrollRecords(email: string, onData: (records: PayrollRecord[]) => void, onError?: (err: Error) => void): () => void {
@@ -319,9 +332,8 @@ export function subscribeToMyPayrollRecords(email: string, onData: (records: Pay
       if (active) onData(sortPayrollRecords(items));
     } catch (e) { if (active) onError?.(e instanceof Error ? e : new Error(String(e))); }
   };
-  void load();
-  const timer = window.setInterval(load, 15000);
-  return () => { active = false; window.clearInterval(timer); };
+  const stopPolling = startPolling(load);
+  return () => { active = false; stopPolling(); };
 }
 
 export async function updateTariffSettings(rateMengajar: number, rateRapat: number): Promise<void> {
@@ -475,9 +487,8 @@ export function subscribeToEmployees(onData: (employees: EmployeeRecipient[]) =>
       if (active) onData(items);
     } catch(e) { if(active) onError?.(e instanceof Error ? e : new Error(String(e))); }
   };
-  void load();
-  const timer = window.setInterval(load, 15000);
-  return () => { active = false; window.clearInterval(timer); };
+  const stopPolling = startPolling(load);
+  return () => { active = false; stopPolling(); };
 }
 
 
@@ -556,9 +567,8 @@ export function subscribeToAdmins(onData: (admins: AdminUser[]) => void, onError
       if(active) onData(items);
     } catch(e) { if(active) onError?.(e instanceof Error ? e : new Error(String(e))); }
   };
-  void load();
-  const timer = window.setInterval(load, 15000);
-  return () => { active = false; window.clearInterval(timer); };
+  const stopPolling = startPolling(load);
+  return () => { active = false; stopPolling(); };
 }
 
 export async function addAdminUser(currentAdminEmail: string, payload: AdminInputPayload): Promise<AdminUser> {
