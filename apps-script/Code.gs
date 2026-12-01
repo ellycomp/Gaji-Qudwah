@@ -184,6 +184,23 @@ function saveEmployee_(d,update,email) {
     email:d.email,employeeId:id,fullName:d.fullName||"",role:d.role||"Guru",
     addedByEmail:email,createdAt:(findBy_("AKSES_PEGAWAI","email",d.email)||{}).createdAt||now,updatedAt:now
   });
+  // Keep historical payroll recipient details aligned with the employee profile.
+  const payrollSheet=sheet_("PENGGAJIAN"), payrollValues=payrollSheet.getDataRange().getValues();
+  if(payrollValues.length>1) {
+    const headers=payrollValues[0].map(String);
+    const idCol=headers.indexOf("employeeId"), emailCol=headers.indexOf("recipientEmail");
+    const nameCol=headers.indexOf("employeeName"), updatedCol=headers.indexOf("updatedAt");
+    for(let i=1;i<payrollValues.length;i++) {
+      const sameId=idCol>=0 && String(payrollValues[i][idCol]||"")===id;
+      const sameOldEmail=oldEmail && emailCol>=0 && String(payrollValues[i][emailCol]||"").toLowerCase()===oldEmail;
+      const sameName=!payrollValues[i][idCol] && nameCol>=0 && String(payrollValues[i][nameCol]||"").trim().toLowerCase()===String(d.fullName||"").trim().toLowerCase();
+      if(sameId||sameOldEmail||sameName) {
+        if(idCol>=0) payrollSheet.getRange(i+1,idCol+1).setValue(id);
+        if(emailCol>=0) payrollSheet.getRange(i+1,emailCol+1).setValue(d.email);
+        if(updatedCol>=0) payrollSheet.getRange(i+1,updatedCol+1).setValue(now);
+      }
+    }
+  }
   return row;
 }
 function deleteEmployee_(id) {
