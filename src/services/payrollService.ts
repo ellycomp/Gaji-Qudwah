@@ -362,10 +362,13 @@ export async function updateSchoolProfile(
   const token = await user.getIdToken();
   await callAppsScript('saveSettings', token, { data });
   const records = (recordsForVerificationSync || []).filter(r => r.verificationCode && BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(r.verificationCode)).slice(0,150);
-  await Promise.all(records.map(r => callAppsScript('syncSlipVerification', token, { data: {
-    ...r, slipId: r.id, ...data,
-    hasManualSignature: Boolean(data.treasurerSignatureUrl),
-  }})));
+  // Sync sequentially to avoid bursting Apps Script with up to 150 concurrent requests.
+  for (const r of records) {
+    await callAppsScript('syncSlipVerification', token, { data: {
+      ...r, slipId: r.id, ...data,
+      hasManualSignature: Boolean(data.treasurerSignatureUrl),
+    }});
+  }
 }
 
 export async function createPayrollRecord(uid: string, payload: PayrollInputPayload, settings: SchoolSettings): Promise<PayrollRecord> {
