@@ -111,9 +111,23 @@ function route_(p) {
  * Temporary chunks are stored in Script Properties because JSONP GET URLs
  * must remain short. The final image is created in the script owner's Drive.
  */
+function cleanupExpiredSignatureUploads_() {
+  const props=PropertiesService.getScriptProperties();
+  const all=props.getProperties(), now=Date.now(), maxAge=60*60*1000;
+  Object.keys(all).forEach(key=>{
+    if (!key.startsWith("SIG_META_")) return;
+    let info={}; try { info=JSON.parse(all[key]); } catch (_) {}
+    if (!info.createdAt || now-Number(info.createdAt)>maxAge) {
+      const id=key.slice("SIG_META_".length);
+      for(let i=0;i<40;i++) props.deleteProperty("SIG_CHUNK_"+id+"_"+i);
+      props.deleteProperty(key);
+    }
+  });
+}
 function startSignatureUpload_(mime,totalChunks) {
   if (!["image/png","image/jpeg","image/webp"].includes(mime)) throw new Error("Format tanda tangan tidak didukung.");
   if (!Number.isInteger(totalChunks) || totalChunks<1 || totalChunks>40) throw new Error("Jumlah bagian gambar tidak valid.");
+  cleanupExpiredSignatureUploads_();
   const id=Utilities.getUuid().replace(/-/g,"");
   const props=PropertiesService.getScriptProperties();
   props.setProperty("SIG_META_"+id,JSON.stringify({mime,totalChunks,createdAt:Date.now()}));
@@ -135,6 +149,11 @@ function finishSignatureUpload_(id,totalChunks) {
   const metaKey="SIG_META_"+id, meta=props.getProperty(metaKey);
   if (!meta) throw new Error("Sesi unggah tanda tangan tidak ditemukan atau kedaluwarsa.");
   const info=JSON.parse(meta);
+  if (!info.createdAt || Date.now()-Number(info.createdAt)>60*60*1000) {
+    for(let i=0;i<40;i++) props.deleteProperty("SIG_CHUNK_"+id+"_"+i);
+    props.deleteProperty(metaKey);
+    throw new Error("Sesi unggah tanda tangan telah kedaluwarsa. Silakan unggah ulang.");
+  }
   if (totalChunks!==info.totalChunks) throw new Error("Jumlah bagian gambar tidak cocok.");
   let base64="";
   for(let i=0;i<info.totalChunks;i++) {
