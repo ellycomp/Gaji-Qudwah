@@ -40,7 +40,7 @@ jobs:
         run: flutter analyze --no-fatal-infos
 
       - name: Build web
-        run: flutter build web --release --base-href /Gaji-Qudwah/
+        run: flutter build web --release --base-href /Gaji-Qudwah/ --pwa-strategy=none
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v3
