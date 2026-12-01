@@ -619,10 +619,10 @@ export async function updateAdminUser(
   payload: Pick<AdminInputPayload, 'fullName' | 'roleLabel' | 'signatureUrl' | 'useAsQrSignature'>
 ): Promise<void> {
   const normalized = normalizeEmail(adminEmail);
-  const signatureUrl = await persistSignatureUrl((payload.signatureUrl ?? '').trim(), await user.getIdToken());
   const user = auth.currentUser;
   if (!user) throw new Error('Sesi login tidak ditemukan.');
   const token = await user.getIdToken();
+  const signatureUrl = await persistSignatureUrl((payload.signatureUrl ?? '').trim(), token);
   await callAppsScript('updateAdmin', token, { data: {
     email: normalized,
     fullName: sanitizeString(payload.fullName, BLUEPRINT_LIMITS.EMPLOYEE_NAME_MAX, 'Admin Sekolah'),
