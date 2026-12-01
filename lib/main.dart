@@ -1,6 +1,4 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'firebase_options.dart';
@@ -13,7 +11,6 @@ Future<void> main() async {
 
 const navy = Color(0xFF17324D);
 const teal = Color(0xFF168C82);
-const apiBaseUrl = 'https://asia-southeast2-aplikasi-gaji-556f3.cloudfunctions.net/api';
 
 class GajiQudwahApp extends StatelessWidget {
   const GajiQudwahApp({super.key});
@@ -43,64 +40,11 @@ class AuthGate extends StatelessWidget {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(body: Center(child: CircularProgressIndicator()));
         }
-        if (snapshot.hasData) return const AccountAccessGate();
+        if (snapshot.hasData) return const DashboardPage();
         return const LoginPage();
       },
     );
   }
-}
-
-class AccountAccessGate extends StatelessWidget {
-  const AccountAccessGate({super.key});
-
-  Future<Map<String,dynamic>> status(User user) async {
-    final token=await user.getIdToken();
-    final response=await http.get(Uri.parse('$apiBaseUrl/registration-status'),
-      headers:{'Authorization':'Bearer $token'});
-    if(response.statusCode!=200) throw Exception('Status akun belum dapat diperiksa.');
-    return jsonDecode(response.body) as Map<String,dynamic>;
-  }
-
-  @override
-  Widget build(BuildContext context)=>FutureBuilder<Map<String,dynamic>>(
-    future:status(FirebaseAuth.instance.currentUser!),
-    builder:(context,snapshot){
-      if(snapshot.connectionState==ConnectionState.waiting) {
-        return const Scaffold(body:Center(child:CircularProgressIndicator()));
-      }
-      if(snapshot.hasError) return Scaffold(body:Center(child:Padding(
-        padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[
-          const Text('Belum dapat memeriksa status akun.'),
-          const SizedBox(height:8),Text(snapshot.error.toString(),textAlign:TextAlign.center),
-          const SizedBox(height:16),FilledButton(onPressed:()=>FirebaseAuth.instance.signOut(),child:const Text('Keluar')),
-        ]))));
-      final state=snapshot.data?['status'];
-      if(state=='DISETUJUI') return const DashboardPage();
-      return PendingApprovalPage(status:state?.toString()??'BELUM_MENDAFTAR');
-    },
-  );
-}
-
-class PendingApprovalPage extends StatelessWidget {
-  const PendingApprovalPage({super.key,required this.status});
-  final String status;
-  @override
-  Widget build(BuildContext context)=>Scaffold(body:Center(child:Card(
-    margin:const EdgeInsets.all(24),child:Padding(padding:const EdgeInsets.all(28),child:Column(
-      mainAxisSize:MainAxisSize.min,children:[
-        const Icon(Icons.hourglass_top_rounded,size:52,color:teal),
-        const SizedBox(height:16),
-        const Text('AKUN MENUNGGU PERSETUJUAN',textAlign:TextAlign.center,
-          style:TextStyle(fontSize:20,fontWeight:FontWeight.bold,color:navy)),
-        const SizedBox(height:10),
-        Text(status=='DITOLAK'?'Pendaftaran ditolak. Silakan hubungi Direktur.':
-          'Akun belum disetujui Direktur. Silakan coba masuk kembali setelah mendapat persetujuan.',
-          textAlign:TextAlign.center),
-        const SizedBox(height:20),
-        FilledButton(onPressed:()=>FirebaseAuth.instance.signOut(),child:const Text('Keluar')),
-      ],
-    )),
-  )));
 }
 
 class LoginPage extends StatefulWidget {
@@ -337,12 +281,6 @@ class _LoginPageState extends State<LoginPage> {
                     child: loading
                       ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                       : const Text('Masuk'),
-                  const SizedBox(height: 12),
-                  OutlinedButton(
-                    onPressed: loading ? null : () => Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const RegisterPage())),
-                    child: const Text('Daftar Akun Bendahara / Pegawai'),
-                  ),
                   ),
                 ],
               ),
@@ -351,84 +289,6 @@ class _LoginPageState extends State<LoginPage> {
         ),
       ),
     ),
-  );
-}
-
-class RegisterPage extends StatefulWidget {
-  const RegisterPage({super.key});
-  @override
-  State<RegisterPage> createState() => _RegisterPageState();
-}
-
-class _RegisterPageState extends State<RegisterPage> {
-  final name = TextEditingController();
-  final email = TextEditingController();
-  final password = TextEditingController();
-  String role = 'KARYAWAN';
-  bool loading = false;
-  String? error;
-
-  Future<void> register() async {
-    if (name.text.trim().isEmpty || email.text.trim().isEmpty || password.text.length < 6) {
-      setState(() => error = 'Lengkapi nama, email, dan password minimal 6 karakter.');
-      return;
-    }
-    setState(() { loading = true; error = null; });
-    UserCredential? credential;
-    try {
-      credential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
-        email: email.text.trim(), password: password.text);
-      final token = await credential.user!.getIdToken();
-      final response = await http.post(Uri.parse('$apiBaseUrl/register'),
-        headers: {'Content-Type':'application/json','Authorization':'Bearer $token'},
-        body: jsonEncode({'name':name.text.trim(),'requestedRole':role}));
-      final data = jsonDecode(response.body) as Map<String,dynamic>;
-      if (response.statusCode != 201 || data['ok'] != true) {
-        throw Exception(data['message'] ?? 'Pendaftaran belum dapat disimpan.');
-      }
-      await FirebaseAuth.instance.signOut();
-      if (!mounted) return;
-      await showDialog<void>(context:context,builder:(context)=>AlertDialog(
-        title:const Text('Pendaftaran diterima'),
-        content:const Text('Akun berhasil dibuat dan menunggu persetujuan Direktur. Silakan masuk kembali setelah akun disetujui.'),
-        actions:[FilledButton(onPressed:()=>Navigator.pop(context),child:const Text('Mengerti'))]));
-      if (mounted) Navigator.pop(context);
-    } on FirebaseAuthException catch(e) {
-      setState(() => error = e.message ?? 'Pembuatan akun gagal.');
-    } catch(e) {
-      if (credential?.user != null) await FirebaseAuth.instance.signOut();
-      setState(() => error = 'Akun mungkin sudah dibuat, tetapi pengajuan belum tersimpan ke database. Hubungi Direktur sebelum mencoba mendaftar ulang. Detail: $e');
-    } finally {
-      if (mounted) setState(() => loading = false);
-    }
-  }
-
-  @override
-  void dispose(){name.dispose();email.dispose();password.dispose();super.dispose();}
-
-  @override
-  Widget build(BuildContext context)=>Scaffold(
-    appBar:AppBar(title:const Text('Pendaftaran Akun')),
-    body:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),child:ConstrainedBox(
-      constraints:const BoxConstraints(maxWidth:440),child:Card(child:Padding(padding:const EdgeInsets.all(24),child:Column(
-        crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-          const Text('DAFTAR AKUN GAJI QUDWAH',textAlign:TextAlign.center,style:TextStyle(fontSize:20,fontWeight:FontWeight.bold,color:navy)),
-          const SizedBox(height:18),
-          TextField(controller:name,decoration:const InputDecoration(labelText:'Nama lengkap')),
-          const SizedBox(height:12),
-          TextField(controller:email,keyboardType:TextInputType.emailAddress,decoration:const InputDecoration(labelText:'Email')),
-          const SizedBox(height:12),
-          TextField(controller:password,obscureText:true,decoration:const InputDecoration(labelText:'Password (minimal 6 karakter)')),
-          const SizedBox(height:12),
-          DropdownButtonFormField<String>(value:role,decoration:const InputDecoration(labelText:'Daftar sebagai'),
-            items:const [DropdownMenuItem(value:'KARYAWAN',child:Text('Pegawai')),DropdownMenuItem(value:'BENDAHARA',child:Text('Bendahara'))],
-            onChanged:loading?null:(v)=>setState(()=>role=v??'KARYAWAN')),
-          const SizedBox(height:12),
-          const Text('Akun hanya dapat digunakan setelah disetujui Direktur.',style:TextStyle(color:Colors.black54)),
-          if(error!=null) Padding(padding:const EdgeInsets.only(top:12),child:Text(error!,style:const TextStyle(color:Colors.red))),
-          const SizedBox(height:18),
-          FilledButton(onPressed:loading?null:register,child:loading?const CircularProgressIndicator():const Text('Kirim Pendaftaran')),
-        ])))))),
   );
 }
 
@@ -441,66 +301,6 @@ class _Component {
   final String name, type, note;
 }
 
-class RegistrationApprovalPage extends StatefulWidget {
-  const RegistrationApprovalPage({super.key});
-  @override
-  State<RegistrationApprovalPage> createState()=>_RegistrationApprovalPageState();
-}
-
-class _RegistrationApprovalPageState extends State<RegistrationApprovalPage> {
-  bool loading=true;
-  String? error;
-  List<Map<String,dynamic>> registrations=[];
-
-  Future<String> token() async => (await FirebaseAuth.instance.currentUser!.getIdToken())!;
-  Future<void> load() async {
-    setState(()=>{loading=true,error=null});
-    try {
-      final response=await http.get(Uri.parse('$apiBaseUrl/admin/registrations'),
-        headers:{'Authorization':'Bearer ${await token()}'});
-      final data=jsonDecode(response.body) as Map<String,dynamic>;
-      if(response.statusCode!=200) throw Exception(data['message']??'Gagal mengambil pendaftaran.');
-      registrations=List<Map<String,dynamic>>.from(data['registrations']??[]);
-    } catch(e){error=e.toString();}
-    finally{if(mounted)setState(()=>loading=false);}
-  }
-  Future<void> decide(Map<String,dynamic> item,String decision) async {
-    try {
-      final response=await http.patch(Uri.parse('$apiBaseUrl/admin/registrations'),
-        headers:{'Content-Type':'application/json','Authorization':'Bearer ${await token()}'},
-        body:jsonEncode({'uid':item['uid'],'decision':decision}));
-      final data=jsonDecode(response.body) as Map<String,dynamic>;
-      if(response.statusCode!=200) throw Exception(data['message']??'Keputusan gagal disimpan.');
-      await load();
-      if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content:Text(decision=='DISETUJUI'?'Pendaftaran disetujui.':'Pendaftaran ditolak.')));
-    } catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
-  }
-  @override
-  void initState(){super.initState();load();}
-  @override
-  Widget build(BuildContext context)=>Padding(padding:const EdgeInsets.all(20),child:Column(
-    crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Row(children:[const Expanded(child:Text('Persetujuan Pendaftaran',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold,color:navy))),IconButton(onPressed:load,icon:const Icon(Icons.refresh))]),
-      const Text('Hanya Direktur yang dapat menyetujui atau menolak akun baru.'),
-      const SizedBox(height:12),
-      if(loading) const Expanded(child:Center(child:CircularProgressIndicator()))
-      else if(error!=null) Expanded(child:Center(child:Text(error!,textAlign:TextAlign.center)))
-      else if(registrations.isEmpty) const Expanded(child:Center(child:Text('Tidak ada pendaftaran yang menunggu.')))
-      else Expanded(child:ListView(children:registrations.map((item)=>Card(child:Padding(
-        padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Text(item['name']??'',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
-          Text(item['email']??''),
-          Text('Mengajukan: ${item['requestedRole']=='BENDAHARA'?'Bendahara':'Pegawai'}'),
-          const SizedBox(height:10),
-          Wrap(spacing:8,children:[
-            FilledButton(onPressed:()=>decide(item,'DISETUJUI'),child:const Text('Setujui')),
-            OutlinedButton(onPressed:()=>decide(item,'DITOLAK'),child:const Text('Tolak')),
-          ])
-        ]))))).toList()))
-    ]));
-}
-
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
   @override
@@ -511,8 +311,8 @@ class _DashboardPageState extends State<DashboardPage> {
   int selected = 0;
   final employees = <_Employee>[];
   final components = <_Component>[];
-  final pages = const ['Dashboard','Persetujuan Pendaftaran','Data Pegawai','Komponen Gaji','Penggajian','Slip Gaji','Laporan','Pengaturan'];
-  final icons = const [Icons.dashboard_outlined,Icons.how_to_reg_outlined,Icons.groups_outlined,Icons.tune,Icons.payments_outlined,Icons.receipt_long_outlined,Icons.bar_chart_outlined,Icons.settings_outlined];
+  final pages = const ['Dashboard','Data Pegawai','Komponen Gaji','Penggajian','Slip Gaji','Laporan','Pengaturan'];
+  final icons = const [Icons.dashboard_outlined,Icons.groups_outlined,Icons.tune,Icons.payments_outlined,Icons.receipt_long_outlined,Icons.bar_chart_outlined,Icons.settings_outlined];
 
   void toast(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
 
@@ -567,13 +367,12 @@ class _DashboardPageState extends State<DashboardPage> {
 
   Widget pageContent(){
     switch(selected){
-      case 1:return const RegistrationApprovalPage();
-      case 2:return employeePage();
-      case 3:return componentPage();
-      case 4:return payrollPage();
-      case 5:return slipsPage();
-      case 6:return reportsPage();
-      case 7:return settingsPage();
+      case 1:return employeePage();
+      case 2:return componentPage();
+      case 3:return payrollPage();
+      case 4:return slipsPage();
+      case 5:return reportsPage();
+      case 6:return settingsPage();
       default:return dashboardPage();
     }
   }
