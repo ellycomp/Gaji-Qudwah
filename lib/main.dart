@@ -43,11 +43,64 @@ class AuthGate extends StatelessWidget {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(body: Center(child: CircularProgressIndicator()));
         }
-        if (snapshot.hasData) return const DashboardPage();
+        if (snapshot.hasData) return const AccountAccessGate();
         return const LoginPage();
       },
     );
   }
+}
+
+class AccountAccessGate extends StatelessWidget {
+  const AccountAccessGate({super.key});
+
+  Future<Map<String,dynamic>> status(User user) async {
+    final token=await user.getIdToken();
+    final response=await http.get(Uri.parse('$apiBaseUrl/registration-status'),
+      headers:{'Authorization':'Bearer $token'});
+    if(response.statusCode!=200) throw Exception('Status akun belum dapat diperiksa.');
+    return jsonDecode(response.body) as Map<String,dynamic>;
+  }
+
+  @override
+  Widget build(BuildContext context)=>FutureBuilder<Map<String,dynamic>>(
+    future:status(FirebaseAuth.instance.currentUser!),
+    builder:(context,snapshot){
+      if(snapshot.connectionState==ConnectionState.waiting) {
+        return const Scaffold(body:Center(child:CircularProgressIndicator()));
+      }
+      if(snapshot.hasError) return Scaffold(body:Center(child:Padding(
+        padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[
+          const Text('Belum dapat memeriksa status akun.'),
+          const SizedBox(height:8),Text(snapshot.error.toString(),textAlign:TextAlign.center),
+          const SizedBox(height:16),FilledButton(onPressed:()=>FirebaseAuth.instance.signOut(),child:const Text('Keluar')),
+        ]))));
+      final state=snapshot.data?['status'];
+      if(state=='DISETUJUI') return const DashboardPage();
+      return PendingApprovalPage(status:state?.toString()??'BELUM_MENDAFTAR');
+    },
+  );
+}
+
+class PendingApprovalPage extends StatelessWidget {
+  const PendingApprovalPage({super.key,required this.status});
+  final String status;
+  @override
+  Widget build(BuildContext context)=>Scaffold(body:Center(child:Card(
+    margin:const EdgeInsets.all(24),child:Padding(padding:const EdgeInsets.all(28),child:Column(
+      mainAxisSize:MainAxisSize.min,children:[
+        const Icon(Icons.hourglass_top_rounded,size:52,color:teal),
+        const SizedBox(height:16),
+        const Text('AKUN MENUNGGU PERSETUJUAN',textAlign:TextAlign.center,
+          style:TextStyle(fontSize:20,fontWeight:FontWeight.bold,color:navy)),
+        const SizedBox(height:10),
+        Text(status=='DITOLAK'?'Pendaftaran ditolak. Silakan hubungi Direktur.':
+          'Akun belum disetujui Direktur. Silakan coba masuk kembali setelah mendapat persetujuan.',
+          textAlign:TextAlign.center),
+        const SizedBox(height:20),
+        FilledButton(onPressed:()=>FirebaseAuth.instance.signOut(),child:const Text('Keluar')),
+      ],
+    )),
+  )));
 }
 
 class LoginPage extends StatefulWidget {
@@ -388,6 +441,66 @@ class _Component {
   final String name, type, note;
 }
 
+class RegistrationApprovalPage extends StatefulWidget {
+  const RegistrationApprovalPage({super.key});
+  @override
+  State<RegistrationApprovalPage> createState()=>_RegistrationApprovalPageState();
+}
+
+class _RegistrationApprovalPageState extends State<RegistrationApprovalPage> {
+  bool loading=true;
+  String? error;
+  List<Map<String,dynamic>> registrations=[];
+
+  Future<String> token() async => (await FirebaseAuth.instance.currentUser!.getIdToken())!;
+  Future<void> load() async {
+    setState(()=>{loading=true,error=null});
+    try {
+      final response=await http.get(Uri.parse('$apiBaseUrl/admin/registrations'),
+        headers:{'Authorization':'Bearer ${await token()}'});
+      final data=jsonDecode(response.body) as Map<String,dynamic>;
+      if(response.statusCode!=200) throw Exception(data['message']??'Gagal mengambil pendaftaran.');
+      registrations=List<Map<String,dynamic>>.from(data['registrations']??[]);
+    } catch(e){error=e.toString();}
+    finally{if(mounted)setState(()=>loading=false);}
+  }
+  Future<void> decide(Map<String,dynamic> item,String decision) async {
+    try {
+      final response=await http.patch(Uri.parse('$apiBaseUrl/admin/registrations'),
+        headers:{'Content-Type':'application/json','Authorization':'Bearer ${await token()}'},
+        body:jsonEncode({'uid':item['uid'],'decision':decision}));
+      final data=jsonDecode(response.body) as Map<String,dynamic>;
+      if(response.statusCode!=200) throw Exception(data['message']??'Keputusan gagal disimpan.');
+      await load();
+      if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content:Text(decision=='DISETUJUI'?'Pendaftaran disetujui.':'Pendaftaran ditolak.')));
+    } catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
+  }
+  @override
+  void initState(){super.initState();load();}
+  @override
+  Widget build(BuildContext context)=>Padding(padding:const EdgeInsets.all(20),child:Column(
+    crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Row(children:[const Expanded(child:Text('Persetujuan Pendaftaran',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold,color:navy))),IconButton(onPressed:load,icon:const Icon(Icons.refresh))]),
+      const Text('Hanya Direktur yang dapat menyetujui atau menolak akun baru.'),
+      const SizedBox(height:12),
+      if(loading) const Expanded(child:Center(child:CircularProgressIndicator()))
+      else if(error!=null) Expanded(child:Center(child:Text(error!,textAlign:TextAlign.center)))
+      else if(registrations.isEmpty) const Expanded(child:Center(child:Text('Tidak ada pendaftaran yang menunggu.')))
+      else Expanded(child:ListView(children:registrations.map((item)=>Card(child:Padding(
+        padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(item['name']??'',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
+          Text(item['email']??''),
+          Text('Mengajukan: ${item['requestedRole']=='BENDAHARA'?'Bendahara':'Pegawai'}'),
+          const SizedBox(height:10),
+          Wrap(spacing:8,children:[
+            FilledButton(onPressed:()=>decide(item,'DISETUJUI'),child:const Text('Setujui')),
+            OutlinedButton(onPressed:()=>decide(item,'DITOLAK'),child:const Text('Tolak')),
+          ])
+        ]))))).toList()))
+    ]));
+}
+
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
   @override
@@ -398,8 +511,8 @@ class _DashboardPageState extends State<DashboardPage> {
   int selected = 0;
   final employees = <_Employee>[];
   final components = <_Component>[];
-  final pages = const ['Dashboard','Data Pegawai','Komponen Gaji','Penggajian','Slip Gaji','Laporan','Pengaturan'];
-  final icons = const [Icons.dashboard_outlined,Icons.groups_outlined,Icons.tune,Icons.payments_outlined,Icons.receipt_long_outlined,Icons.bar_chart_outlined,Icons.settings_outlined];
+  final pages = const ['Dashboard','Persetujuan Pendaftaran','Data Pegawai','Komponen Gaji','Penggajian','Slip Gaji','Laporan','Pengaturan'];
+  final icons = const [Icons.dashboard_outlined,Icons.how_to_reg_outlined,Icons.groups_outlined,Icons.tune,Icons.payments_outlined,Icons.receipt_long_outlined,Icons.bar_chart_outlined,Icons.settings_outlined];
 
   void toast(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
 
@@ -454,12 +567,13 @@ class _DashboardPageState extends State<DashboardPage> {
 
   Widget pageContent(){
     switch(selected){
-      case 1:return employeePage();
-      case 2:return componentPage();
-      case 3:return payrollPage();
-      case 4:return slipsPage();
-      case 5:return reportsPage();
-      case 6:return settingsPage();
+      case 1:return const RegistrationApprovalPage();
+      case 2:return employeePage();
+      case 3:return componentPage();
+      case 4:return payrollPage();
+      case 5:return slipsPage();
+      case 6:return reportsPage();
+      case 7:return settingsPage();
       default:return dashboardPage();
     }
   }
