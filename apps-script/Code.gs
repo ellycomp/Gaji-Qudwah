@@ -175,6 +175,11 @@ function saveEmployee_(d,update,email) {
   const oldEmail=String(previous && previous.email || "").trim().toLowerCase();
   d.id=id;
   d.email=String(d.email||"").trim().toLowerCase();
+  // Never let one email silently transfer access from another employee.
+  const existingAccess=d.email ? findBy_("AKSES_PEGAWAI","email",d.email) : null;
+  if(existingAccess && String(existingAccess.employeeId||"")!==id) {
+    throw new Error("Email tersebut sudah terhubung dengan pegawai lain.");
+  }
   d.updatedAt=now;
   if(!update)d.createdAt=now;
   const row=upsert_("PEGAWAI","id",id,d);
