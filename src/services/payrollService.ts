@@ -67,7 +67,7 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxpsEcpoymYe4N8
 async function persistSignatureUrl(value: string, token: string): Promise<string> {
   const raw = (value || '').trim();
   if (!raw.startsWith('data:image/')) return raw;
-  const match = raw.match(/^data:(image\\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+  const match = raw.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
   if (!match) throw new Error('Format gambar tanda tangan tidak valid.');
   const mime = match[1];
   const base64 = match[2];
