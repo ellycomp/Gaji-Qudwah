@@ -100,6 +100,8 @@ function verifyFirebaseToken_(token) {
   const res = UrlFetchApp.fetch(url,{method:"post",contentType:"application/json",payload:JSON.stringify({idToken:token}),muteHttpExceptions:true});
   const obj = JSON.parse(res.getContentText());
   if (res.getResponseCode() !== 200 || !obj.users || !obj.users.length) return null;
+  // Enforce the same verified-email requirement on the server, not only in the UI.
+  if (obj.users[0].emailVerified !== true) return null;
   return obj.users[0];
 }
 function ss_() { return SpreadsheetApp.openById(SPREADSHEET_ID); }
