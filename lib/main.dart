@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'firebase_options.dart';
@@ -11,6 +13,7 @@ Future<void> main() async {
 
 const navy = Color(0xFF17324D);
 const teal = Color(0xFF168C82);
+const apiBaseUrl = 'https://asia-southeast2-aplikasi-gaji-556f3.cloudfunctions.net/api';
 
 class GajiQudwahApp extends StatelessWidget {
   const GajiQudwahApp({super.key});
@@ -138,6 +141,155 @@ class _LoginPageState extends State<LoginPage> {
                     child: loading
                       ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                       : const Text('Masuk'),
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'firebase_options.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  runApp(const GajiQudwahApp());
+}
+
+const navy = Color(0xFF17324D);
+const teal = Color(0xFF168C82);
+const apiBaseUrl = 'https://asia-southeast2-aplikasi-gaji-556f3.cloudfunctions.net/api';
+
+class GajiQudwahApp extends StatelessWidget {
+  const GajiQudwahApp({super.key});
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'Gaji Qudwah',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      useMaterial3: true,
+      colorScheme: ColorScheme.fromSeed(seedColor: teal, primary: navy),
+      scaffoldBackgroundColor: const Color(0xFFF4F7FA),
+      cardTheme: CardThemeData(color: Colors.white, elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+    ),
+    home: const AuthGate(),
+  );
+}
+
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<User?>(
+      stream: FirebaseAuth.instance.authStateChanges(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        }
+        if (snapshot.hasData) return const DashboardPage();
+        return const LoginPage();
+      },
+    );
+  }
+}
+
+class LoginPage extends StatefulWidget {
+  const LoginPage({super.key});
+
+  @override
+  State<LoginPage> createState() => _LoginPageState();
+}
+
+class _LoginPageState extends State<LoginPage> {
+  final email = TextEditingController();
+  final password = TextEditingController();
+  bool loading = false;
+  bool obscure = true;
+  String? error;
+
+  Future<void> signIn() async {
+    if (email.text.trim().isEmpty || password.text.isEmpty) {
+      setState(() => error = 'Email dan password wajib diisi.');
+      return;
+    }
+    setState(() { loading = true; error = null; });
+    try {
+      await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: email.text.trim(),
+        password: password.text,
+      );
+    } on FirebaseAuthException catch (e) {
+      setState(() => error = switch (e.code) {
+        'invalid-credential' || 'wrong-password' || 'user-not-found' =>
+          'Email atau password tidak sesuai.',
+        'too-many-requests' => 'Terlalu banyak percobaan. Coba lagi nanti.',
+        'network-request-failed' => 'Koneksi internet bermasalah.',
+        _ => e.message ?? 'Login gagal. Periksa kembali data akun.',
+      });
+    } catch (_) {
+      setState(() => error = 'Login belum berhasil. Coba lagi.');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    email.dispose();
+    password.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.all(28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Icon(Icons.account_balance_wallet_outlined, size: 54, color: teal),
+                  const SizedBox(height: 16),
+                  const Text('GAJI QUDWAH', textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: navy)),
+                  const SizedBox(height: 6),
+                  const Text('Masuk menggunakan akun yang telah didaftarkan',
+                    textAlign: TextAlign.center),
+                  const SizedBox(height: 24),
+                  TextField(controller: email, keyboardType: TextInputType.emailAddress,
+                    autofillHints: const [AutofillHints.username],
+                    decoration: const InputDecoration(labelText: 'Email', prefixIcon: Icon(Icons.email_outlined))),
+                  const SizedBox(height: 12),
+                  TextField(controller: password, obscureText: obscure,
+                    autofillHints: const [AutofillHints.password],
+                    onSubmitted: (_) => loading ? null : signIn(),
+                    decoration: InputDecoration(labelText: 'Password',
+                      prefixIcon: const Icon(Icons.lock_outline),
+                      suffixIcon: IconButton(
+                        onPressed: () => setState(() => obscure = !obscure),
+                        icon: Icon(obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined))),
+                  ),
+                  if (error != null) ...[
+                    const SizedBox(height: 12),
+                    Text(error!, style: const TextStyle(color: Colors.red)),
+                  ],
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    onPressed: loading ? null : signIn,
+                    child: loading
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Text('Masuk'),
+                  const SizedBox(height: 12),
+                  OutlinedButton(
+                    onPressed: loading ? null : () => Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const RegisterPage())),
+                    child: const Text('Daftar Akun Bendahara / Pegawai'),
+                  ),
                   ),
                 ],
               ),
@@ -146,6 +298,84 @@ class _LoginPageState extends State<LoginPage> {
         ),
       ),
     ),
+  );
+}
+
+class RegisterPage extends StatefulWidget {
+  const RegisterPage({super.key});
+  @override
+  State<RegisterPage> createState() => _RegisterPageState();
+}
+
+class _RegisterPageState extends State<RegisterPage> {
+  final name = TextEditingController();
+  final email = TextEditingController();
+  final password = TextEditingController();
+  String role = 'KARYAWAN';
+  bool loading = false;
+  String? error;
+
+  Future<void> register() async {
+    if (name.text.trim().isEmpty || email.text.trim().isEmpty || password.text.length < 6) {
+      setState(() => error = 'Lengkapi nama, email, dan password minimal 6 karakter.');
+      return;
+    }
+    setState(() { loading = true; error = null; });
+    UserCredential? credential;
+    try {
+      credential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+        email: email.text.trim(), password: password.text);
+      final token = await credential.user!.getIdToken();
+      final response = await http.post(Uri.parse('$apiBaseUrl/register'),
+        headers: {'Content-Type':'application/json','Authorization':'Bearer $token'},
+        body: jsonEncode({'name':name.text.trim(),'requestedRole':role}));
+      final data = jsonDecode(response.body) as Map<String,dynamic>;
+      if (response.statusCode != 201 || data['ok'] != true) {
+        throw Exception(data['message'] ?? 'Pendaftaran belum dapat disimpan.');
+      }
+      await FirebaseAuth.instance.signOut();
+      if (!mounted) return;
+      await showDialog<void>(context:context,builder:(context)=>AlertDialog(
+        title:const Text('Pendaftaran diterima'),
+        content:const Text('Akun berhasil dibuat dan menunggu persetujuan Direktur. Silakan masuk kembali setelah akun disetujui.'),
+        actions:[FilledButton(onPressed:()=>Navigator.pop(context),child:const Text('Mengerti'))]));
+      if (mounted) Navigator.pop(context);
+    } on FirebaseAuthException catch(e) {
+      setState(() => error = e.message ?? 'Pembuatan akun gagal.');
+    } catch(e) {
+      if (credential?.user != null) await FirebaseAuth.instance.signOut();
+      setState(() => error = 'Akun mungkin sudah dibuat, tetapi pengajuan belum tersimpan ke database. Hubungi Direktur sebelum mencoba mendaftar ulang. Detail: $e');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  @override
+  void dispose(){name.dispose();email.dispose();password.dispose();super.dispose();}
+
+  @override
+  Widget build(BuildContext context)=>Scaffold(
+    appBar:AppBar(title:const Text('Pendaftaran Akun')),
+    body:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),child:ConstrainedBox(
+      constraints:const BoxConstraints(maxWidth:440),child:Card(child:Padding(padding:const EdgeInsets.all(24),child:Column(
+        crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          const Text('DAFTAR AKUN GAJI QUDWAH',textAlign:TextAlign.center,style:TextStyle(fontSize:20,fontWeight:FontWeight.bold,color:navy)),
+          const SizedBox(height:18),
+          TextField(controller:name,decoration:const InputDecoration(labelText:'Nama lengkap')),
+          const SizedBox(height:12),
+          TextField(controller:email,keyboardType:TextInputType.emailAddress,decoration:const InputDecoration(labelText:'Email')),
+          const SizedBox(height:12),
+          TextField(controller:password,obscureText:true,decoration:const InputDecoration(labelText:'Password (minimal 6 karakter)')),
+          const SizedBox(height:12),
+          DropdownButtonFormField<String>(value:role,decoration:const InputDecoration(labelText:'Daftar sebagai'),
+            items:const [DropdownMenuItem(value:'KARYAWAN',child:Text('Pegawai')),DropdownMenuItem(value:'BENDAHARA',child:Text('Bendahara'))],
+            onChanged:loading?null:(v)=>setState(()=>role=v??'KARYAWAN')),
+          const SizedBox(height:12),
+          const Text('Akun hanya dapat digunakan setelah disetujui Direktur.',style:TextStyle(color:Colors.black54)),
+          if(error!=null) Padding(padding:const EdgeInsets.only(top:12),child:Text(error!,style:const TextStyle(color:Colors.red))),
+          const SizedBox(height:18),
+          FilledButton(onPressed:loading?null:register,child:loading?const CircularProgressIndicator():const Text('Kirim Pendaftaran')),
+        ])))))),
   );
 }
 
