@@ -469,137 +469,44 @@ export async function updateDraftPayrollRecord(
   return { id: saved.id || recordId, ...validated };
 }
 
-export async function updatePayrollElectronicSignatureMeta(
-  record: PayrollRecord,
-  settings: SchoolSettings,
-  driveLink: string
-): Promise<string> {
+export async function updatePayrollElectronicSignatureMeta(record: PayrollRecord, settings: SchoolSettings, driveLink: string): Promise<string> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Sesi login tidak ditemukan.');
   const cleanDriveLink = sanitizeDriveLink(driveLink);
-  const verificationCode =
-    record.verificationCode &&
-    BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(record.verificationCode)
-      ? record.verificationCode
-      : buildFallbackVerificationCode(record.id, record.periodMonth);
-
-  const path = `${PAYROLL_COLLECTION}/${record.id}`;
-  try {
-    const verRef = doc(db, SLIP_VERIFICATIONS_COLLECTION, verificationCode);
-    const verSnap = await getDoc(verRef);
-    const batch = writeBatch(db);
-
-    batch.update(doc(db, PAYROLL_COLLECTION, record.id), {
-      verificationCode,
-      driveLink: cleanDriveLink,
-      updatedAt: serverTimestamp(),
-    });
-
-    const verPayload = buildSlipVerificationPayload({
-      verificationCode,
-      slipId: record.id,
-      employeeName: record.employeeName,
-      role: record.role,
-      employmentStatus: record.employmentStatus,
-      periodMonth: record.periodMonth,
-      dateLabel: record.dateLabel,
-      totalPay: record.totalPay,
-      status: record.status,
-      driveLink: cleanDriveLink,
-      settings,
-    });
-
-    if (verSnap.exists()) {
-      batch.update(verRef, {
-        employeeName: verPayload.employeeName,
-        role: verPayload.role,
-        employmentStatus: verPayload.employmentStatus,
-        periodMonth: verPayload.periodMonth,
-        dateLabel: verPayload.dateLabel,
-        totalPay: verPayload.totalPay,
-        status: verPayload.status,
-        schoolName: verPayload.schoolName,
-        foundationTreasurerName: verPayload.foundationTreasurerName,
-        foundationTreasurerNiy: verPayload.foundationTreasurerNiy,
-        driveLink: verPayload.driveLink,
-        hasManualSignature: verPayload.hasManualSignature,
-        treasurerSignatureUrl: verPayload.treasurerSignatureUrl,
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      batch.set(verRef, {
-        ...verPayload,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
-
-    await batch.commit();
-    return verificationCode;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  const verificationCode = record.verificationCode && BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(record.verificationCode)
+    ? record.verificationCode : buildFallbackVerificationCode(record.id, record.periodMonth);
+  const token = await user.getIdToken();
+  await callAppsScript('updatePayroll', token, { data: {
+    ...record, verificationCode, driveLink: cleanDriveLink, id: record.id,
+  }});
+  await callAppsScript('syncSlipVerification', token, { data: {
+    ...record, id: record.id, slipId: record.id, verificationCode, driveLink: cleanDriveLink,
+    schoolName: settings.schoolName, foundationTreasurerName: settings.foundationTreasurerName,
+    foundationTreasurerNiy: settings.foundationTreasurerNiy,
+    hasManualSignature: Boolean(settings.treasurerSignatureUrl),
+    treasurerSignatureUrl: settings.treasurerSignatureUrl || '',
+  }});
+  return verificationCode;
 }
 
-export async function ensureSlipVerificationSynced(
-  record: PayrollRecord,
-  settings: SchoolSettings
-): Promise<string> {
-  const code =
-    record.verificationCode &&
-    BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(record.verificationCode)
-      ? record.verificationCode
-      : buildFallbackVerificationCode(record.id, record.periodMonth);
-
-  const verRef = doc(db, SLIP_VERIFICATIONS_COLLECTION, code);
-  try {
-    const verSnap = await getDoc(verRef);
-    if (verSnap.exists() && record.verificationCode === code) {
-      return code;
-    }
-    return await updatePayrollElectronicSignatureMeta(
-      record,
-      settings,
-      record.driveLink ?? ''
-    );
-  } catch {
-    return code;
-  }
+export async function ensureSlipVerificationSynced(record: PayrollRecord, settings: SchoolSettings): Promise<string> {
+  const code = record.verificationCode && BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(record.verificationCode)
+    ? record.verificationCode : buildFallbackVerificationCode(record.id, record.periodMonth);
+  if (record.verificationCode === code && record.driveLink) return code;
+  return updatePayrollElectronicSignatureMeta(record, settings, record.driveLink || '');
 }
 
-export async function getSlipVerificationByCode(
-  code: string
-): Promise<SlipVerification | null> {
+export async function getSlipVerificationByCode(code: string): Promise<SlipVerification | null> {
   const cleanCode = code.trim().toUpperCase();
-  if (!BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(cleanCode)) {
-    return null;
-  }
-  const path = `${SLIP_VERIFICATIONS_COLLECTION}/${cleanCode}`;
-  try {
-    const snap = await getDoc(doc(db, SLIP_VERIFICATIONS_COLLECTION, cleanCode));
-    if (!snap.exists()) return null;
-    return snap.data() as SlipVerification;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
-  }
+  if (!BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(cleanCode)) return null;
+  const result = await callAppsScript('getSlipVerification', '', { code: cleanCode });
+  return (result.data || null) as SlipVerification | null;
 }
 
-export async function deletePayrollRecord(
-  recordId: string,
-  verificationCode?: string
-): Promise<void> {
-  const path = `${PAYROLL_COLLECTION}/${recordId}`;
-  try {
-    const batch = writeBatch(db);
-    batch.delete(doc(db, PAYROLL_COLLECTION, recordId));
-    if (
-      verificationCode &&
-      BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(verificationCode)
-    ) {
-      batch.delete(doc(db, SLIP_VERIFICATIONS_COLLECTION, verificationCode));
-    }
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+export async function deletePayrollRecord(recordId: string, verificationCode?: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Sesi login tidak ditemukan.');
+  await callAppsScript('deletePayroll', await user.getIdToken(), { id: recordId, verificationCode: verificationCode || '' });
 }
 
 export interface EmployeeInputPayload {
