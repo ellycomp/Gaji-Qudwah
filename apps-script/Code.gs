@@ -169,9 +169,21 @@ function syncVerification_(d) {
   return upsert_("VERIFIKASI_SLIP","verificationCode",code,v);
 }
 function saveEmployee_(d,update,email) {
-  d=d||{}; const id=String(d.id||Utilities.getUuid()), now=new Date(); d.id=id; d.email=String(d.email||"").toLowerCase(); d.updatedAt=now; if(!update)d.createdAt=now;
+  d=d||{};
+  const id=String(d.id||Utilities.getUuid()), now=new Date();
+  const previous=update ? findBy_("PEGAWAI","id",id) : null;
+  const oldEmail=String(previous && previous.email || "").trim().toLowerCase();
+  d.id=id;
+  d.email=String(d.email||"").trim().toLowerCase();
+  d.updatedAt=now;
+  if(!update)d.createdAt=now;
   const row=upsert_("PEGAWAI","id",id,d);
-  if(d.email) upsert_("AKSES_PEGAWAI","email",d.email,{email:d.email,employeeId:id,fullName:d.fullName||"",role:d.role||"Guru",addedByEmail:email,createdAt:now,updatedAt:now});
+  // Keep the access table synchronized when an employee's email changes.
+  if(oldEmail && oldEmail!==d.email) removeBy_("AKSES_PEGAWAI","email",oldEmail);
+  if(d.email) upsert_("AKSES_PEGAWAI","email",d.email,{
+    email:d.email,employeeId:id,fullName:d.fullName||"",role:d.role||"Guru",
+    addedByEmail:email,createdAt:(findBy_("AKSES_PEGAWAI","email",d.email)||{}).createdAt||now,updatedAt:now
+  });
   return row;
 }
 function deleteEmployee_(id) {
@@ -179,7 +191,19 @@ function deleteEmployee_(id) {
   if(emp && emp.email) removeBy_("AKSES_PEGAWAI","email",String(emp.email).toLowerCase());
   return true;
 }
-function importEmployees_(items) { let n=0; (Array.isArray(items)?items:[]).forEach(x=>{if(!findBy_("PEGAWAI","fullName",x.fullName)){saveEmployee_(x,false,EMAIL_ADMIN_UTAMA);n++;}}); return n; }
+function importEmployees_(items) {
+  let n=0;
+  const known=new Set(all_("PEGAWAI").map(x=>String(x.fullName||"").trim().toLowerCase()).filter(Boolean));
+  (Array.isArray(items)?items:[]).forEach(x=>{
+    const name=String(x.fullName||"").trim();
+    const key=name.toLowerCase();
+    if(!key || known.has(key)) return;
+    saveEmployee_(x,false,EMAIL_ADMIN_UTAMA);
+    known.add(key);
+    n++;
+  });
+  return n;
+}
 function saveAdmin_(d,email) {
   d=d||{}; const key=String(d.email||"").toLowerCase(); if(!key) throw new Error("Email admin wajib diisi.");
   if(findBy_("ADMIN","email",key)) throw new Error("Email sudah terdaftar sebagai Admin.");
@@ -195,5 +219,8 @@ function deleteAdmin_(target,current) {
   removeBy_("ADMIN","email",target); return true;
 }
 function log_(action,description,id) {
-  try { sheet_("LOG_AKTIVITAS").appendRow([new Date(),Session.getActiveUser().getEmail()||"", "",action,description,id||""]); } catch(e) {}
+  try {
+    const email=String(Session.getActiveUser().getEmail()||"");
+    sheet_("LOG_AKTIVITAS").appendRow([new Date(),"",email,action,description,id||""]);
+  } catch(e) {}
 }
