@@ -88,18 +88,45 @@ function sanitizeOptionalEmail(raw?: string | null): string {
 
 const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxpsEcpoymYe4N8QTO6ASXIHWEs7Eu-40vi4es2OfNEjzbac9aQtoQEEDEZ7OQwYxsr/exec";
 
-async function callAppsScript(action: string, token: string, extra: Record<string, unknown> = {}) {
-  const response = await fetch(APPS_SCRIPT_URL, {
-    method: "POST",
-    headers: { "Content-Type": "text/plain;charset=utf-8" },
-    body: JSON.stringify({ action, token, ...extra }),
+function callAppsScript(action: string, token: string, extra: Record<string, unknown> = {}): Promise<any> {
+  return new Promise((resolve, reject) => {
+    const callbackName = `gajiQudwahCallback_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    const params = new URLSearchParams({
+      action,
+      token,
+      ...Object.fromEntries(
+        Object.entries(extra).map(([key, value]) => [key, String(value)])
+      ),
+      callback: callbackName,
+    });
+    const script = document.createElement("script");
+    const timeout = window.setTimeout(() => {
+      cleanup();
+      reject(new Error("Tidak dapat menghubungi Google Apps Script. Periksa doGet JSONP dan URL Web App."));
+    }, 20000);
+
+    const cleanup = () => {
+      window.clearTimeout(timeout);
+      delete (window as any)[callbackName];
+      script.remove();
+    };
+
+    (window as any)[callbackName] = (result: any) => {
+      cleanup();
+      if (!result || result.ok !== true) {
+        reject(new Error(result?.message || "Respons Apps Script tidak valid."));
+        return;
+      }
+      resolve(result);
+    };
+
+    script.onerror = () => {
+      cleanup();
+      reject(new Error("Gagal memuat respons Google Apps Script. Periksa URL dan deployment Web App."));
+    };
+    script.src = `${APPS_SCRIPT_URL}?${params.toString()}`;
+    document.head.appendChild(script);
   });
-  if (!response.ok) throw new Error(`Apps Script gagal (HTTP ${response.status}).`);
-  const result = await response.json();
-  if (!result || result.ok !== true) {
-    throw new Error(result?.message || "Respons Apps Script tidak valid.");
-  }
-  return result;
 }
 
 export async function verifyUserAccess(user: User): Promise<{
