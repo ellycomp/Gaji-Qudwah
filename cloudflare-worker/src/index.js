@@ -1,4 +1,5 @@
 // Gaji Qudwah Worker - Google Sheets connection check
+// Release marker: trigger Cloudflare Git integration after reconnecting GitHub.
 const SPREADSHEET_ID = "18cVDoHUIjgOLwJmr8oNydhx0eF7jveXariyuvYF60RU";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets.readonly";
