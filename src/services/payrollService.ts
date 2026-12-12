@@ -410,276 +410,138 @@ export async function updateSchoolProfile(
   }
 }
 
+function payrollToDb(v: ReturnType<typeof buildValidatedPayrollFields>, createdBy: string) {
+  return {
+    employee_id: v.employeeId || null, recipient_email: v.recipientEmail || null,
+    employee_name: v.employeeName, role: v.role, employment_status: v.employmentStatus,
+    base_salary: v.baseSalary, allowance: v.allowance, teaching_hours: v.teachingHours,
+    meeting_hours: v.meetingHours, teaching_rate: v.teachingRate, meeting_rate: v.meetingRate,
+    overtime_pay: v.overtimePay, activity_pay: v.activityPay, total_pay: v.totalPay,
+    period_month: v.periodMonth, date_label: v.dateLabel, status: v.status,
+    verification_code: v.verificationCode, drive_link: v.driveLink, created_by: createdBy,
+  };
+}
+
+function verificationToDb(v: ReturnType<typeof buildSlipVerificationPayload>) {
+  return {
+    verification_code: v.verificationCode, slip_id: v.slipId,
+    employee_name: v.employeeName, role: v.role, employment_status: v.employmentStatus,
+    period_month: v.periodMonth, date_label: v.dateLabel, total_pay: v.totalPay,
+    status: v.status, school_name: v.schoolName,
+    foundation_treasurer_name: v.foundationTreasurerName,
+    foundation_treasurer_niy: v.foundationTreasurerNiy, drive_link: v.driveLink,
+    has_manual_signature: v.hasManualSignature,
+    treasurer_signature_url: v.treasurerSignatureUrl,
+  };
+}
+
 export async function createPayrollRecord(
-  uid: string,
-  payload: PayrollInputPayload,
-  settings: SchoolSettings
+  uid: string, payload: PayrollInputPayload, settings: SchoolSettings
 ): Promise<PayrollRecord> {
-  const newRef = doc(collection(db, PAYROLL_COLLECTION));
-  const path = `${PAYROLL_COLLECTION}/${newRef.id}`;
   const verificationCode = generateVerificationCode(payload.periodMonth);
-  const validated = buildValidatedPayrollFields(uid, payload, verificationCode);
-
-  const batch = writeBatch(db);
-  batch.set(newRef, {
-    ...validated,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+  const validated = buildValidatedPayrollFields(uid,payload,verificationCode);
+  const { data, error } = await supabase.from('payroll_records')
+    .insert(payrollToDb(validated,uid)).select('*').single();
+  if (error) throw new Error(`Gagal menyimpan slip gaji: ${error.message}`);
+  const verifyPayload = buildSlipVerificationPayload({
+    verificationCode, slipId:data.id, employeeName:validated.employeeName, role:validated.role,
+    employmentStatus:validated.employmentStatus, periodMonth:validated.periodMonth,
+    dateLabel:validated.dateLabel, totalPay:validated.totalPay, status:validated.status,
+    driveLink:validated.driveLink, settings,
   });
-
-  const verRef = doc(db, SLIP_VERIFICATIONS_COLLECTION, verificationCode);
-  batch.set(verRef, {
-    ...buildSlipVerificationPayload({
-      verificationCode,
-      slipId: newRef.id,
-      employeeName: validated.employeeName,
-      role: validated.role,
-      employmentStatus: validated.employmentStatus,
-      periodMonth: validated.periodMonth,
-      dateLabel: validated.dateLabel,
-      totalPay: validated.totalPay,
-      status: validated.status,
-      driveLink: validated.driveLink,
-      settings,
-    }),
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-
-  try {
-    await batch.commit();
-    return {
-      id: newRef.id,
-      ...validated,
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
+  const { error: verifyError } = await supabase.from('slip_verifications').upsert(
+    verificationToDb(verifyPayload),{onConflict:'verification_code'}
+  );
+  if (verifyError) {
+    await supabase.from('payroll_records').delete().eq('id',data.id);
+    throw new Error(`Slip tersimpan tetapi QR gagal dibuat: ${verifyError.message}`);
   }
+  return mapPayrollRow(data);
 }
 
 export async function updateDraftPayrollRecord(
-  uid: string,
-  recordId: string,
-  payload: PayrollInputPayload,
-  settings: SchoolSettings,
-  existingVerificationCode?: string
+  uid: string, recordId: string, payload: PayrollInputPayload,
+  settings: SchoolSettings, existingVerificationCode?: string
 ): Promise<PayrollRecord> {
-  const path = `${PAYROLL_COLLECTION}/${recordId}`;
-  const recordRef = doc(db, PAYROLL_COLLECTION, recordId);
-  const verificationCode =
-    existingVerificationCode &&
-    BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(existingVerificationCode)
-      ? existingVerificationCode
-      : generateVerificationCode(payload.periodMonth);
-  const validated = buildValidatedPayrollFields(uid, payload, verificationCode);
-
-  try {
-    const verRef = doc(db, SLIP_VERIFICATIONS_COLLECTION, verificationCode);
-    const verSnap = await getDoc(verRef);
-    const batch = writeBatch(db);
-
-    batch.update(recordRef, {
-      employeeId: validated.employeeId,
-      recipientEmail: validated.recipientEmail,
-      employeeName: validated.employeeName,
-      role: validated.role,
-      employmentStatus: validated.employmentStatus,
-      baseSalary: validated.baseSalary,
-      allowance: validated.allowance,
-      teachingHours: validated.teachingHours,
-      meetingHours: validated.meetingHours,
-      teachingRate: validated.teachingRate,
-      meetingRate: validated.meetingRate,
-      overtimePay: validated.overtimePay,
-      activityPay: validated.activityPay,
-      totalPay: validated.totalPay,
-      periodMonth: validated.periodMonth,
-      dateLabel: validated.dateLabel,
-      status: validated.status,
-      verificationCode: validated.verificationCode,
-      driveLink: validated.driveLink,
-      updatedAt: serverTimestamp(),
-    });
-
-    const verPayload = buildSlipVerificationPayload({
-      verificationCode,
-      slipId: recordId,
-      employeeName: validated.employeeName,
-      role: validated.role,
-      employmentStatus: validated.employmentStatus,
-      periodMonth: validated.periodMonth,
-      dateLabel: validated.dateLabel,
-      totalPay: validated.totalPay,
-      status: validated.status,
-      driveLink: validated.driveLink,
-      settings,
-    });
-
-    if (verSnap.exists()) {
-      batch.update(verRef, {
-        employeeName: verPayload.employeeName,
-        role: verPayload.role,
-        employmentStatus: verPayload.employmentStatus,
-        periodMonth: verPayload.periodMonth,
-        dateLabel: verPayload.dateLabel,
-        totalPay: verPayload.totalPay,
-        status: verPayload.status,
-        schoolName: verPayload.schoolName,
-        foundationTreasurerName: verPayload.foundationTreasurerName,
-        foundationTreasurerNiy: verPayload.foundationTreasurerNiy,
-        driveLink: verPayload.driveLink,
-        hasManualSignature: verPayload.hasManualSignature,
-        treasurerSignatureUrl: verPayload.treasurerSignatureUrl,
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      batch.set(verRef, {
-        ...verPayload,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
-
-    await batch.commit();
-    return {
-      id: recordId,
-      ...validated,
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  const verificationCode = existingVerificationCode && BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(existingVerificationCode)
+    ? existingVerificationCode : generateVerificationCode(payload.periodMonth);
+  const validated = buildValidatedPayrollFields(uid,payload,verificationCode);
+  const { data, error } = await supabase.from('payroll_records')
+    .update(payrollToDb(validated,uid)).eq('id',recordId).eq('status','Draft').select('*').maybeSingle();
+  if (error) throw new Error(`Gagal memperbarui slip: ${error.message}`);
+  if (!data) throw new Error('Slip tidak ditemukan atau sudah berstatus Lunas.');
+  const verifyPayload = buildSlipVerificationPayload({
+    verificationCode, slipId:recordId, employeeName:validated.employeeName, role:validated.role,
+    employmentStatus:validated.employmentStatus, periodMonth:validated.periodMonth,
+    dateLabel:validated.dateLabel, totalPay:validated.totalPay, status:validated.status,
+    driveLink:validated.driveLink, settings,
+  });
+  const { error: verifyError } = await supabase.from('slip_verifications')
+    .upsert(verificationToDb(verifyPayload),{onConflict:'verification_code'});
+  if (verifyError) throw new Error(`Slip diperbarui tetapi QR belum tersinkron: ${verifyError.message}`);
+  return mapPayrollRow(data);
 }
 
 export async function updatePayrollElectronicSignatureMeta(
-  record: PayrollRecord,
-  settings: SchoolSettings,
-  driveLink: string
+  record: PayrollRecord, settings: SchoolSettings, driveLink: string
 ): Promise<string> {
   const cleanDriveLink = sanitizeDriveLink(driveLink);
-  const verificationCode =
-    record.verificationCode &&
+  const verificationCode = record.verificationCode &&
     BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(record.verificationCode)
-      ? record.verificationCode
-      : buildFallbackVerificationCode(record.id, record.periodMonth);
-
-  const path = `${PAYROLL_COLLECTION}/${record.id}`;
-  try {
-    const verRef = doc(db, SLIP_VERIFICATIONS_COLLECTION, verificationCode);
-    const verSnap = await getDoc(verRef);
-    const batch = writeBatch(db);
-
-    batch.update(doc(db, PAYROLL_COLLECTION, record.id), {
-      verificationCode,
-      driveLink: cleanDriveLink,
-      updatedAt: serverTimestamp(),
-    });
-
-    const verPayload = buildSlipVerificationPayload({
-      verificationCode,
-      slipId: record.id,
-      employeeName: record.employeeName,
-      role: record.role,
-      employmentStatus: record.employmentStatus,
-      periodMonth: record.periodMonth,
-      dateLabel: record.dateLabel,
-      totalPay: record.totalPay,
-      status: record.status,
-      driveLink: cleanDriveLink,
-      settings,
-    });
-
-    if (verSnap.exists()) {
-      batch.update(verRef, {
-        employeeName: verPayload.employeeName,
-        role: verPayload.role,
-        employmentStatus: verPayload.employmentStatus,
-        periodMonth: verPayload.periodMonth,
-        dateLabel: verPayload.dateLabel,
-        totalPay: verPayload.totalPay,
-        status: verPayload.status,
-        schoolName: verPayload.schoolName,
-        foundationTreasurerName: verPayload.foundationTreasurerName,
-        foundationTreasurerNiy: verPayload.foundationTreasurerNiy,
-        driveLink: verPayload.driveLink,
-        hasManualSignature: verPayload.hasManualSignature,
-        treasurerSignatureUrl: verPayload.treasurerSignatureUrl,
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      batch.set(verRef, {
-        ...verPayload,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
-
-    await batch.commit();
-    return verificationCode;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+      ? record.verificationCode : buildFallbackVerificationCode(record.id,record.periodMonth);
+  const { error } = await supabase.from('payroll_records').update({
+    verification_code:verificationCode, drive_link:cleanDriveLink,
+  }).eq('id',record.id);
+  if (error) throw new Error(`Link Google Drive gagal disimpan: ${error.message}`);
+  const verifyPayload = buildSlipVerificationPayload({
+    verificationCode, slipId:record.id, employeeName:record.employeeName, role:record.role,
+    employmentStatus:record.employmentStatus, periodMonth:record.periodMonth,
+    dateLabel:record.dateLabel, totalPay:record.totalPay, status:record.status,
+    driveLink:cleanDriveLink, settings,
+  });
+  const { error: verifyError } = await supabase.from('slip_verifications')
+    .upsert(verificationToDb(verifyPayload),{onConflict:'verification_code'});
+  if (verifyError) throw new Error(`Link tersimpan tetapi QR belum tersinkron: ${verifyError.message}`);
+  return verificationCode;
 }
 
 export async function ensureSlipVerificationSynced(
-  record: PayrollRecord,
-  settings: SchoolSettings
+  record: PayrollRecord, settings: SchoolSettings
 ): Promise<string> {
-  const code =
-    record.verificationCode &&
-    BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(record.verificationCode)
-      ? record.verificationCode
-      : buildFallbackVerificationCode(record.id, record.periodMonth);
-
-  const verRef = doc(db, SLIP_VERIFICATIONS_COLLECTION, code);
-  try {
-    const verSnap = await getDoc(verRef);
-    if (verSnap.exists() && record.verificationCode === code) {
-      return code;
-    }
-    return await updatePayrollElectronicSignatureMeta(
-      record,
-      settings,
-      record.driveLink ?? ''
-    );
-  } catch {
-    return code;
+  if (record.verificationCode && BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(record.verificationCode)) {
+    const { data, error } = await supabase.from('slip_verifications')
+      .select('verification_code').eq('verification_code',record.verificationCode).maybeSingle();
+    if (!error && data) return record.verificationCode;
   }
+  return updatePayrollElectronicSignatureMeta(record,settings,record.driveLink ?? '');
 }
 
-export async function getSlipVerificationByCode(
-  code: string
-): Promise<SlipVerification | null> {
-  const cleanCode = code.trim().toUpperCase();
-  if (!BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(cleanCode)) {
-    return null;
-  }
-  const path = `${SLIP_VERIFICATIONS_COLLECTION}/${cleanCode}`;
-  try {
-    const snap = await getDoc(doc(db, SLIP_VERIFICATIONS_COLLECTION, cleanCode));
-    if (!snap.exists()) return null;
-    return snap.data() as SlipVerification;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
-  }
+export async function getSlipVerificationByCode(code: string): Promise<SlipVerification | null> {
+  const cleanCode=code.trim().toUpperCase();
+  if (!BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(cleanCode)) return null;
+  const { data, error } = await supabase.rpc('verify_gaji_slip',{p_code:cleanCode});
+  if (error) throw new Error(`Verifikasi QR gagal: ${error.message}`);
+  const row=Array.isArray(data) ? data[0] : data;
+  if (!row) return null;
+  return {
+    verificationCode:row.verification_code, slipId:row.slip_id ?? '',
+    employeeName:row.employee_name, role:row.role, employmentStatus:row.employment_status,
+    periodMonth:row.period_month, dateLabel:row.date_label, totalPay:Number(row.total_pay),
+    status:row.status, schoolName:row.school_name,
+    foundationTreasurerName:row.foundation_treasurer_name,
+    foundationTreasurerNiy:row.foundation_treasurer_niy,
+    hasManualSignature:Boolean(row.has_manual_signature),
+    treasurerSignatureUrl:row.treasurer_signature_url ?? '',
+  };
 }
 
-export async function deletePayrollRecord(
-  recordId: string,
-  verificationCode?: string
-): Promise<void> {
-  const path = `${PAYROLL_COLLECTION}/${recordId}`;
-  try {
-    const batch = writeBatch(db);
-    batch.delete(doc(db, PAYROLL_COLLECTION, recordId));
-    if (
-      verificationCode &&
-      BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(verificationCode)
-    ) {
-      batch.delete(doc(db, SLIP_VERIFICATIONS_COLLECTION, verificationCode));
-    }
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
+export async function deletePayrollRecord(recordId: string, verificationCode?: string): Promise<void> {
+  const { error } = await supabase.from('payroll_records').delete().eq('id',recordId);
+  if (error) throw new Error(`Gagal menghapus slip gaji: ${error.message}`);
+  if (verificationCode && BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(verificationCode)) {
+    const { error: verifyError } = await supabase.from('slip_verifications')
+      .delete().eq('verification_code',verificationCode);
+    if (verifyError) throw new Error(`Slip terhapus tetapi data QR belum dibersihkan: ${verifyError.message}`);
   }
 }
 
