@@ -278,7 +278,7 @@ function GajiKuApp() {
     setAuthError(null);
     setIsSigningIn(true);
     try {
-      const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } });
+      const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: new URL(import.meta.env.BASE_URL, window.location.origin).toString() } });
       if (error) throw error;
     } catch (err) {
       setAuthError(
