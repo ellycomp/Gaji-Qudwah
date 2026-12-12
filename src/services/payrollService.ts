@@ -1082,52 +1082,30 @@ export async function createEmployeeRecipient(
   adminEmail: string,
   payload: EmployeeInputPayload
 ): Promise<EmployeeRecipient> {
-  const newRef = doc(collection(db, EMPLOYEES_COLLECTION));
-  const path = `${EMPLOYEES_COLLECTION}/${newRef.id}`;
   const validated = buildValidatedEmployeeFields(uid, payload);
-  const addedBy = normalizeEmail(adminEmail) || BOOTSTRAP_ADMIN_EMAIL;
-
-  try {
-    const batch = writeBatch(db);
-    batch.set(newRef, {
-      ...validated,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-
-    if (validated.email) {
-      const staffRef = doc(db, STAFF_ACCESS_COLLECTION, validated.email);
-      const existingStaff = await getDoc(staffRef);
-      if (existingStaff.exists()) {
-        batch.update(staffRef, {
-          employeeId: newRef.id,
-          fullName: validated.fullName,
-          role: validated.role,
-          addedByEmail: addedBy,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        batch.set(staffRef, {
-          email: validated.email,
-          employeeId: newRef.id,
-          fullName: validated.fullName,
-          role: validated.role,
-          addedByEmail: addedBy,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-      await syncRecordsEmailForEmployee(batch, newRef.id, validated.fullName, validated.email, '');
-    }
-
-    await batch.commit();
-    return {
-      id: newRef.id,
-      ...validated,
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
+  const { data, error } = await supabase.from('employees').insert({
+    full_name: validated.fullName,
+    email: validated.email || null,
+    role: validated.role,
+    employment_status: validated.employmentStatus,
+    position: validated.position,
+    default_base_salary: validated.defaultBaseSalary,
+    default_allowance: validated.defaultAllowance,
+    created_by: uid,
+  }).select('*').single();
+  if (error) throw new Error(`Gagal menambahkan pegawai: ${error.message}`);
+  if (validated.email) {
+    const { error: payrollError } = await supabase.from('payroll_records')
+      .update({ employee_id: data.id, recipient_email: validated.email })
+      .ilike('employee_name', validated.fullName);
+    if (payrollError) throw new Error(`Pegawai tersimpan, tetapi pengaitan slip gagal: ${payrollError.message}`);
   }
+  return {
+    id: data.id, ownerId: data.created_by ?? uid, fullName: data.full_name,
+    email: data.email ?? '', role: data.role, employmentStatus: data.employment_status,
+    position: data.position ?? '', defaultBaseSalary: Number(data.default_base_salary),
+    defaultAllowance: Number(data.default_allowance), createdAt: data.created_at, updatedAt: data.updated_at,
+  };
 }
 
 export async function updateEmployeeRecipient(
@@ -1137,89 +1115,35 @@ export async function updateEmployeeRecipient(
   payload: EmployeeInputPayload,
   previousEmail?: string
 ): Promise<EmployeeRecipient> {
-  const path = `${EMPLOYEES_COLLECTION}/${employeeId}`;
-  const empRef = doc(db, EMPLOYEES_COLLECTION, employeeId);
   const validated = buildValidatedEmployeeFields(uid, payload);
-  const oldEmail = normalizeEmail(previousEmail);
-  const addedBy = normalizeEmail(adminEmail) || BOOTSTRAP_ADMIN_EMAIL;
-
-  try {
-    const batch = writeBatch(db);
-    batch.update(empRef, {
-      fullName: validated.fullName,
-      email: validated.email,
-      role: validated.role,
-      employmentStatus: validated.employmentStatus,
-      position: validated.position,
-      defaultBaseSalary: validated.defaultBaseSalary,
-      defaultAllowance: validated.defaultAllowance,
-      updatedAt: serverTimestamp(),
-    });
-
-    if (oldEmail && oldEmail !== validated.email) {
-      batch.delete(doc(db, STAFF_ACCESS_COLLECTION, oldEmail));
-    }
-
-    if (validated.email) {
-      const staffRef = doc(db, STAFF_ACCESS_COLLECTION, validated.email);
-      const existingStaff = await getDoc(staffRef);
-      if (existingStaff.exists()) {
-        batch.update(staffRef, {
-          employeeId,
-          fullName: validated.fullName,
-          role: validated.role,
-          addedByEmail: addedBy,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        batch.set(staffRef, {
-          email: validated.email,
-          employeeId,
-          fullName: validated.fullName,
-          role: validated.role,
-          addedByEmail: addedBy,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-    }
-
-    if (oldEmail !== validated.email || validated.email) {
-      await syncRecordsEmailForEmployee(
-        batch,
-        employeeId,
-        validated.fullName,
-        validated.email,
-        oldEmail
-      );
-    }
-
-    await batch.commit();
-    return {
-      id: employeeId,
-      ...validated,
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  const { data, error } = await supabase.from('employees').update({
+    full_name: validated.fullName,
+    email: validated.email || null,
+    role: validated.role,
+    employment_status: validated.employmentStatus,
+    position: validated.position,
+    default_base_salary: validated.defaultBaseSalary,
+    default_allowance: validated.defaultAllowance,
+  }).eq('id', employeeId).select('*').single();
+  if (error) throw new Error(`Gagal memperbarui pegawai: ${error.message}`);
+  const { error: payrollError } = await supabase.from('payroll_records')
+    .update({ employee_id: employeeId, recipient_email: validated.email || null })
+    .eq('employee_id', employeeId);
+  if (payrollError) throw new Error(`Data pegawai diperbarui, tetapi slip belum tersinkron: ${payrollError.message}`);
+  return {
+    id: data.id, ownerId: data.created_by ?? uid, fullName: data.full_name,
+    email: data.email ?? '', role: data.role, employmentStatus: data.employment_status,
+    position: data.position ?? '', defaultBaseSalary: Number(data.default_base_salary),
+    defaultAllowance: Number(data.default_allowance), createdAt: data.created_at, updatedAt: data.updated_at,
+  };
 }
 
 export async function deleteEmployeeRecipient(
   employeeId: string,
   email?: string
 ): Promise<void> {
-  const path = `${EMPLOYEES_COLLECTION}/${employeeId}`;
-  const normalized = normalizeEmail(email);
-  try {
-    const batch = writeBatch(db);
-    batch.delete(doc(db, EMPLOYEES_COLLECTION, employeeId));
-    if (normalized) {
-      batch.delete(doc(db, STAFF_ACCESS_COLLECTION, normalized));
-    }
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+  const { error } = await supabase.from('employees').delete().eq('id', employeeId);
+  if (error) throw new Error(`Gagal menghapus pegawai: ${error.message}`);
 }
 
 export async function importEmployeesFromRecords(
@@ -1227,44 +1151,30 @@ export async function importEmployeesFromRecords(
   records: PayrollRecord[],
   existingEmployees: EmployeeRecipient[]
 ): Promise<number> {
-  const existingNames = new Set(
-    existingEmployees.map((e) => e.fullName.trim().toLowerCase())
-  );
-  const uniqueMap = new Map<string, EmployeeInputPayload>();
-
+  const existingNames = new Set(existingEmployees.map((e) => e.fullName.trim().toLowerCase()));
+  const unique = new Map<string, EmployeeInputPayload>();
   records.forEach((r) => {
     const key = r.employeeName.trim().toLowerCase();
-    if (!key || existingNames.has(key) || uniqueMap.has(key)) return;
-    uniqueMap.set(key, {
-      fullName: r.employeeName,
-      email: r.recipientEmail || '',
-      role: r.role,
-      employmentStatus: r.employmentStatus,
-      position: r.role === 'Guru' ? 'Guru' : 'Staf Sekolah',
-      defaultBaseSalary: r.baseSalary,
-      defaultAllowance: r.allowance,
+    if (!key || existingNames.has(key) || unique.has(key)) return;
+    unique.set(key, {
+      fullName: r.employeeName, email: r.recipientEmail || '', role: r.role,
+      employmentStatus: r.employmentStatus, position: r.role === 'Guru' ? 'Guru' : 'Staf Sekolah',
+      defaultBaseSalary: r.baseSalary, defaultAllowance: r.allowance,
     });
   });
-
-  if (uniqueMap.size === 0) return 0;
-
-  const batch = writeBatch(db);
-  uniqueMap.forEach((payload) => {
-    const ref = doc(collection(db, EMPLOYEES_COLLECTION));
-    const validated = buildValidatedEmployeeFields(uid, payload);
-    batch.set(ref, {
-      ...validated,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+  if (!unique.size) return 0;
+  const rows = [...unique.values()].map((p) => {
+    const v = buildValidatedEmployeeFields(uid, p);
+    return {
+      full_name: v.fullName, email: v.email || null, role: v.role,
+      employment_status: v.employmentStatus, position: v.position,
+      default_base_salary: v.defaultBaseSalary, default_allowance: v.defaultAllowance,
+      created_by: uid,
+    };
   });
-
-  try {
-    await batch.commit();
-    return uniqueMap.size;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, EMPLOYEES_COLLECTION);
-  }
+  const { error } = await supabase.from('employees').insert(rows);
+  if (error) throw new Error(`Gagal mengimpor pegawai: ${error.message}`);
+  return rows.length;
 }
 
 export interface AdminInputPayload {
