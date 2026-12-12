@@ -16,6 +16,7 @@ import {
 } from 'firebase/firestore';
 import { User } from 'firebase/auth';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { supabase } from '../lib/supabase';
 import {
   AccessRole,
   AdminUser,
@@ -1019,42 +1020,32 @@ export function subscribeToEmployees(
   onError?: (err: Error) => void
 ): () => void {
   let active = true;
-
-  const loadEmployees = async () => {
-    try {
-      const user = auth.currentUser;
-      if (!user) throw new Error("Sesi login tidak ditemukan. Silakan masuk kembali.");
-
-      const token = await user.getIdToken();
-      const result = await callAppsScript("daftarPegawai", token);
-      const items = (Array.isArray(result.data) ? result.data : []).map((row: Record<string, unknown>) => ({
-        id: String(row.id ?? ""),
-        ownerId: String(row.ownerId ?? ""),
-        fullName: String(row.fullName ?? ""),
-        email: String(row.email ?? ""),
-        role: row.role === "Karyawan" ? "Karyawan" : "Guru",
-        employmentStatus: row.employmentStatus === "Kontrak" ? "Kontrak" : row.employmentStatus === "Honorer" ? "Honorer" : "Tetap",
-        position: String(row.position ?? ""),
-        defaultBaseSalary: Number(row.defaultBaseSalary ?? 0),
-        defaultAllowance: Number(row.defaultAllowance ?? 0),
-        createdAt: row.createdAt,
-        updatedAt: row.updatedAt,
-      })) as EmployeeRecipient[];
-
-      items.sort((a, b) => {
-        if (a.role !== b.role) return a.role === "Guru" ? -1 : 1;
-        return a.fullName.localeCompare(b.fullName, "id");
-      });
-      if (active) onData(items);
-    } catch (error) {
-      if (active && onError) onError(error instanceof Error ? error : new Error(String(error)));
+  const load = async () => {
+    const { data, error } = await supabase.from('employees').select('*').order('full_name');
+    if (error) {
+      if (active) onError?.(new Error(error.message));
+      return;
     }
+    const items = (data ?? []).map((row: any) => ({
+      id: row.id,
+      ownerId: row.created_by ?? '',
+      fullName: row.full_name,
+      email: row.email ?? '',
+      role: row.role,
+      employmentStatus: row.employment_status,
+      position: row.position ?? '',
+      defaultBaseSalary: Number(row.default_base_salary ?? 0),
+      defaultAllowance: Number(row.default_allowance ?? 0),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    })) as EmployeeRecipient[];
+    if (active) onData(items);
   };
-
-  void loadEmployees();
-  return () => {
-    active = false;
-  };
+  void load();
+  const channel = supabase.channel('gaji-employees')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'employees' }, () => { void load(); })
+    .subscribe();
+  return () => { active = false; void supabase.removeChannel(channel); };
 }
 
 async function syncRecordsEmailForEmployee(
