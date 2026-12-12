@@ -18,14 +18,6 @@ import {
   StaffAccessRecord,
 } from '../types/payroll';
 
-const SETTINGS_COLLECTION = 'schoolSettings';
-const SHARED_SETTINGS_DOC_ID = 'default';
-const PAYROLL_COLLECTION = 'payrollRecords';
-const EMPLOYEES_COLLECTION = 'employees';
-const ADMINS_COLLECTION = 'admins';
-const STAFF_ACCESS_COLLECTION = 'staffAccess';
-const SLIP_VERIFICATIONS_COLLECTION = 'slipVerifications';
-
 export function normalizeEmail(email?: string | null): string {
   return (email ?? '').trim().toLowerCase();
 }
@@ -509,6 +501,7 @@ export async function getSlipVerificationByCode(code: string): Promise<SlipVerif
     status:row.status, schoolName:row.school_name,
     foundationTreasurerName:row.foundation_treasurer_name,
     foundationTreasurerNiy:row.foundation_treasurer_niy,
+    driveLink:row.drive_link ?? '',
     hasManualSignature:Boolean(row.has_manual_signature),
     treasurerSignatureUrl:row.treasurer_signature_url ?? '',
   };
