@@ -322,33 +322,37 @@ function sortPayrollRecords(items: PayrollRecord[]): PayrollRecord[] {
   });
 }
 
+function mapPayrollRow(row: any): PayrollRecord {
+  return {
+    id: row.id, ownerId: row.created_by ?? '', employeeId: row.employee_id ?? '',
+    recipientEmail: row.recipient_email ?? '', employeeName: row.employee_name,
+    role: row.role, employmentStatus: row.employment_status,
+    baseSalary: Number(row.base_salary), allowance: Number(row.allowance),
+    teachingHours: Number(row.teaching_hours), meetingHours: Number(row.meeting_hours),
+    teachingRate: Number(row.teaching_rate), meetingRate: Number(row.meeting_rate),
+    overtimePay: Number(row.overtime_pay), activityPay: Number(row.activity_pay),
+    totalPay: Number(row.total_pay), periodMonth: row.period_month,
+    dateLabel: row.date_label, status: row.status,
+    verificationCode: row.verification_code ?? '', driveLink: row.drive_link ?? '',
+    createdAt: row.created_at, updatedAt: row.updated_at,
+  };
+}
+
 export function subscribeToPayrollRecords(
   onData: (records: PayrollRecord[]) => void,
   onError?: (err: Error) => void
 ): () => void {
-  const path = PAYROLL_COLLECTION;
-  const q = collection(db, PAYROLL_COLLECTION);
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const items: PayrollRecord[] = snapshot.docs.map((d) => ({
-        id: d.id,
-        ...(d.data() as Omit<PayrollRecord, 'id'>),
-      }));
-      onData(sortPayrollRecords(items));
-    },
-    (error) => {
-      if (onError) {
-        try {
-          handleFirestoreError(error, OperationType.LIST, path);
-        } catch (wrapped) {
-          onError(wrapped as Error);
-        }
-      } else {
-        handleFirestoreError(error, OperationType.LIST, path);
-      }
-    }
-  );
+  let active = true;
+  const load = async () => {
+    const { data, error } = await supabase.from('payroll_records').select('*').order('period_month',{ascending:false}).order('created_at',{ascending:false});
+    if (error) { if (active) onError?.(new Error(error.message)); return; }
+    if (active) onData(sortPayrollRecords((data ?? []).map(mapPayrollRow)));
+  };
+  void load();
+  const channel = supabase.channel('gaji-payroll-all')
+    .on('postgres_changes',{event:'*',schema:'public',table:'payroll_records'},()=>{void load();})
+    .subscribe();
+  return () => { active=false; void supabase.removeChannel(channel); };
 }
 
 export function subscribeToMyPayrollRecords(
@@ -356,50 +360,25 @@ export function subscribeToMyPayrollRecords(
   onData: (records: PayrollRecord[]) => void,
   onError?: (err: Error) => void
 ): () => void {
-  const normalized = normalizeEmail(email);
-  const path = `${PAYROLL_COLLECTION}?recipientEmail=${normalized}`;
-  const q = query(
-    collection(db, PAYROLL_COLLECTION),
-    where('recipientEmail', '==', normalized)
-  );
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const items: PayrollRecord[] = snapshot.docs.map((d) => ({
-        id: d.id,
-        ...(d.data() as Omit<PayrollRecord, 'id'>),
-      }));
-      onData(sortPayrollRecords(items));
-    },
-    (error) => {
-      if (onError) {
-        try {
-          handleFirestoreError(error, OperationType.LIST, path);
-        } catch (wrapped) {
-          onError(wrapped as Error);
-        }
-      } else {
-        handleFirestoreError(error, OperationType.LIST, path);
-      }
-    }
-  );
+  let active = true;
+  const load = async () => {
+    const { data, error } = await supabase.from('payroll_records').select('*').ilike('recipient_email',normalizeEmail(email)).order('period_month',{ascending:false}).order('created_at',{ascending:false});
+    if (error) { if (active) onError?.(new Error(error.message)); return; }
+    if (active) onData(sortPayrollRecords((data ?? []).map(mapPayrollRow)));
+  };
+  void load();
+  const channel = supabase.channel('gaji-payroll-own')
+    .on('postgres_changes',{event:'*',schema:'public',table:'payroll_records'},()=>{void load();})
+    .subscribe();
+  return () => { active=false; void supabase.removeChannel(channel); };
 }
 
-export async function updateTariffSettings(
-  rateMengajar: number,
-  rateRapat: number
-): Promise<void> {
-  const path = `${SETTINGS_COLLECTION}/${SHARED_SETTINGS_DOC_ID}`;
-  const settingsRef = doc(db, SETTINGS_COLLECTION, SHARED_SETTINGS_DOC_ID);
-  try {
-    await updateDoc(settingsRef, {
-      rateMengajar: clampNumber(rateMengajar, 0, BLUEPRINT_LIMITS.MAX_RATE),
-      rateRapat: clampNumber(rateRapat, 0, BLUEPRINT_LIMITS.MAX_RATE),
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+export async function updateTariffSettings(rateMengajar: number, rateRapat: number): Promise<void> {
+  const { error } = await supabase.from('school_settings').update({
+    rate_mengajar: clampNumber(rateMengajar,0,BLUEPRINT_LIMITS.MAX_RATE),
+    rate_rapat: clampNumber(rateRapat,0,BLUEPRINT_LIMITS.MAX_RATE),
+  }).eq('id','default');
+  if (error) throw new Error(`Gagal memperbarui tarif: ${error.message}`);
 }
 
 export async function updateSchoolProfile(
@@ -410,70 +389,24 @@ export async function updateSchoolProfile(
   treasurerSignatureUrl?: string,
   recordsForVerificationSync?: PayrollRecord[]
 ): Promise<void> {
-  const path = `${SETTINGS_COLLECTION}/${SHARED_SETTINGS_DOC_ID}`;
-  const settingsRef = doc(db, SETTINGS_COLLECTION, SHARED_SETTINGS_DOC_ID);
-  const cleanSchoolName = sanitizeString(
-    schoolName,
-    BLUEPRINT_LIMITS.SCHOOL_NAME_MAX,
-    DEFAULT_SETTINGS.schoolName
-  );
-  const cleanTreasurerName = sanitizeString(
-    treasurerName,
-    BLUEPRINT_LIMITS.TREASURER_NAME_MAX,
-    DEFAULT_SETTINGS.treasurerName
-  );
-  const cleanFoundationName = sanitizeString(
-    foundationTreasurerName,
-    BLUEPRINT_LIMITS.FOUNDATION_TREASURER_NAME_MAX,
-    DEFAULT_SETTINGS.foundationTreasurerName
-  );
-  const cleanFoundationNiy = sanitizeString(
-    foundationTreasurerNiy,
-    BLUEPRINT_LIMITS.NIY_MAX,
-    DEFAULT_SETTINGS.foundationTreasurerNiy
-  );
-  const cleanSigUrl = (treasurerSignatureUrl ?? '').slice(
-    0,
-    BLUEPRINT_LIMITS.SIGNATURE_URL_MAX
-  );
-
-  try {
-    await updateDoc(settingsRef, {
-      schoolName: cleanSchoolName,
-      treasurerName: cleanTreasurerName,
-      foundationTreasurerName: cleanFoundationName,
-      foundationTreasurerNiy: cleanFoundationNiy,
-      treasurerSignatureUrl: cleanSigUrl,
-      updatedAt: serverTimestamp(),
-    });
-
-    // Keep existing QR verification docs in sync with updated signatory / signature image
-    if (recordsForVerificationSync && recordsForVerificationSync.length > 0) {
-      const withCodes = recordsForVerificationSync.filter(
-        (r) => r.verificationCode && BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(r.verificationCode)
-      );
-      if (withCodes.length > 0) {
-        await Promise.all(
-          withCodes.slice(0, 150).map(async (rec) => {
-            const code = rec.verificationCode as string;
-            const verRef = doc(db, SLIP_VERIFICATIONS_COLLECTION, code);
-            const snap = await getDoc(verRef);
-            if (snap.exists()) {
-              await updateDoc(verRef, {
-                schoolName: cleanSchoolName,
-                foundationTreasurerName: cleanFoundationName,
-                foundationTreasurerNiy: cleanFoundationNiy,
-                hasManualSignature: cleanSigUrl.length > 0,
-                treasurerSignatureUrl: cleanSigUrl,
-                updatedAt: serverTimestamp(),
-              });
-            }
-          })
-        );
-      }
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
+  const clean = {
+    school_name: sanitizeString(schoolName,BLUEPRINT_LIMITS.SCHOOL_NAME_MAX,DEFAULT_SETTINGS.schoolName),
+    treasurer_name: sanitizeString(treasurerName,BLUEPRINT_LIMITS.TREASURER_NAME_MAX,DEFAULT_SETTINGS.treasurerName),
+    foundation_treasurer_name: sanitizeString(foundationTreasurerName,BLUEPRINT_LIMITS.FOUNDATION_TREASURER_NAME_MAX,DEFAULT_SETTINGS.foundationTreasurerName),
+    foundation_treasurer_niy: sanitizeString(foundationTreasurerNiy,BLUEPRINT_LIMITS.NIY_MAX,DEFAULT_SETTINGS.foundationTreasurerNiy),
+    treasurer_signature_url: (treasurerSignatureUrl ?? '').slice(0,BLUEPRINT_LIMITS.SIGNATURE_URL_MAX),
+  };
+  const { error } = await supabase.from('school_settings').update(clean).eq('id','default');
+  if (error) throw new Error(`Gagal memperbarui profil sekolah: ${error.message}`);
+  const codes = (recordsForVerificationSync ?? []).map(r=>r.verificationCode).filter((v): v is string => Boolean(v && BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(v))).slice(0,150);
+  if (codes.length) {
+    const { error: syncError } = await supabase.from('slip_verifications').update({
+      school_name: clean.school_name, foundation_treasurer_name: clean.foundation_treasurer_name,
+      foundation_treasurer_niy: clean.foundation_treasurer_niy,
+      has_manual_signature: clean.treasurer_signature_url.length > 0,
+      treasurer_signature_url: clean.treasurer_signature_url,
+    }).in('verification_code',codes);
+    if (syncError) throw new Error(`Profil sekolah tersimpan, tetapi data QR belum tersinkron: ${syncError.message}`);
   }
 }
 
