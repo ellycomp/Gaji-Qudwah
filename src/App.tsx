@@ -239,7 +239,7 @@ function GajiKuApp() {
         } else if (user.email) {
           // Member (Guru / Karyawan): only subscribe to school header settings & own payroll records
           unsubSettings = subscribeToSettings(
-            user.uid,
+            user.id,
             (nextSettings) => setSettings(nextSettings),
             (err) => setDataError(err)
           );
@@ -335,13 +335,13 @@ function GajiKuApp() {
     if (!user) return;
     const saved = draftId
       ? await updateDraftPayrollRecord(
-          user.uid,
+          user.id,
           draftId,
           payload,
           settings,
           editingDraft?.verificationCode
         )
-      : await createPayrollRecord(user.uid, payload, settings);
+      : await createPayrollRecord(user.id, payload, settings);
     setEditingDraft(null);
     setPreselectedEmployee(null);
     setSelectedRecordId(saved.id);
@@ -355,7 +355,7 @@ function GajiKuApp() {
   const handleFinalizeDraft = async (record: PayrollRecord) => {
     if (!user) return;
     await updateDraftPayrollRecord(
-      user.uid,
+      user.id,
       record.id,
       {
         employeeId: record.employeeId,
@@ -422,13 +422,13 @@ function GajiKuApp() {
     if (!user) return;
     const saved = employeeId
       ? await updateEmployeeRecipient(
-          user.uid,
+          user.id,
           user.email || '',
           employeeId,
           payload,
           employeeModal.editingEmployee?.email
         )
-      : await createEmployeeRecipient(user.uid, user.email || '', payload);
+      : await createEmployeeRecipient(user.id, user.email || '', payload);
 
     if (employeeModal.applyToCalculator && !employeeId) {
       setPreselectedEmployee(saved);
@@ -754,7 +754,7 @@ function GajiKuApp() {
                 }}
                 onImportFromHistory={async () => {
                   const count = await importEmployeesFromRecords(
-                    user.uid,
+                    user.id,
                     records,
                     employees
                   );
