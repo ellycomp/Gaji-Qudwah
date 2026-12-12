@@ -1189,105 +1189,47 @@ export function subscribeToAdmins(
   onData: (admins: AdminUser[]) => void,
   onError?: (err: Error) => void
 ): () => void {
-  const path = ADMINS_COLLECTION;
-  const q = collection(db, ADMINS_COLLECTION);
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const items: AdminUser[] = snapshot.docs.map((d) => ({
-        id: d.id,
-        ...(d.data() as Omit<AdminUser, 'id'>),
-      }));
-      items.sort((a, b) => {
-        if (a.email === BOOTSTRAP_ADMIN_EMAIL) return -1;
-        if (b.email === BOOTSTRAP_ADMIN_EMAIL) return 1;
-        return a.fullName.localeCompare(b.fullName, 'id');
-      });
-      onData(items);
-    },
-    (error) => {
-      if (onError) {
-        try {
-          handleFirestoreError(error, OperationType.LIST, path);
-        } catch (wrapped) {
-          onError(wrapped as Error);
-        }
-      } else {
-        handleFirestoreError(error, OperationType.LIST, path);
-      }
-    }
-  );
+  let active = true;
+  const load = async () => {
+    const { data, error } = await supabase.from('admin_users').select('*').order('email');
+    if (error) { if (active) onError?.(new Error(error.message)); return; }
+    const items = (data ?? []).map((row: any) => ({
+      id: row.email, email: row.email, fullName: row.full_name,
+      roleLabel: row.role_label, signatureUrl: row.signature_url ?? '',
+      addedByEmail: row.added_by_email ?? '', createdAt: row.created_at, updatedAt: row.updated_at,
+    })) as AdminUser[];
+    items.sort((a,b) => a.email === BOOTSTRAP_ADMIN_EMAIL ? -1 : b.email === BOOTSTRAP_ADMIN_EMAIL ? 1 : a.fullName.localeCompare(b.fullName,'id'));
+    if (active) onData(items);
+  };
+  void load();
+  const channel = supabase.channel('gaji-admins')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'admin_users' }, () => { void load(); })
+    .subscribe();
+  return () => { active = false; void supabase.removeChannel(channel); };
 }
 
-export async function addAdminUser(
-  currentAdminEmail: string,
-  payload: AdminInputPayload
-): Promise<AdminUser> {
+export async function addAdminUser(currentAdminEmail: string, payload: AdminInputPayload): Promise<AdminUser> {
   const normalized = normalizeEmail(payload.email);
-  if (
-    !normalized ||
-    normalized.length > BLUEPRINT_LIMITS.EMAIL_MAX ||
-    !BLUEPRINT_LIMITS.EMAIL_PATTERN.test(normalized)
-  ) {
+  if (!normalized || normalized.length > BLUEPRINT_LIMITS.EMAIL_MAX || !BLUEPRINT_LIMITS.EMAIL_PATTERN.test(normalized)) {
     throw new Error('Format alamat email Google tidak valid.');
   }
-
-  const addedBy = normalizeEmail(currentAdminEmail);
-  const fullName = sanitizeString(
-    payload.fullName,
-    BLUEPRINT_LIMITS.EMPLOYEE_NAME_MAX,
-    'Admin Sekolah'
-  );
-  const roleLabel = sanitizeString(
-    payload.roleLabel,
-    BLUEPRINT_LIMITS.ADMIN_ROLE_MAX,
-    'Admin'
-  );
-  const signatureUrl = (payload.signatureUrl ?? '').slice(
-    0,
-    BLUEPRINT_LIMITS.SIGNATURE_URL_MAX
-  );
-
-  const adminRef = doc(db, ADMINS_COLLECTION, normalized);
-  const path = `${ADMINS_COLLECTION}/${normalized}`;
-
-  try {
-    const existing = await getDoc(adminRef);
-    if (existing.exists()) {
-      throw new Error(`Email ${normalized} sudah terdaftar sebagai Admin.`);
-    }
-
-    await setDoc(adminRef, {
-      email: normalized,
-      fullName,
-      roleLabel,
-      signatureUrl,
-      addedByEmail: addedBy,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-
-    if (payload.useAsQrSignature && signatureUrl) {
-      await updateDoc(doc(db, SETTINGS_COLLECTION, SHARED_SETTINGS_DOC_ID), {
-        treasurerSignatureUrl: signatureUrl,
-        updatedAt: serverTimestamp(),
-      });
-    }
-
-    return {
-      id: normalized,
-      email: normalized,
-      fullName,
-      roleLabel,
-      signatureUrl,
-      addedByEmail: addedBy,
-    };
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('sudah terdaftar')) {
-      throw error;
-    }
-    handleFirestoreError(error, OperationType.CREATE, path);
+  const fullName = sanitizeString(payload.fullName, BLUEPRINT_LIMITS.EMPLOYEE_NAME_MAX, 'Admin Sekolah');
+  const roleLabel = sanitizeString(payload.roleLabel, BLUEPRINT_LIMITS.ADMIN_ROLE_MAX, 'Admin');
+  const signatureUrl = (payload.signatureUrl ?? '').slice(0, BLUEPRINT_LIMITS.SIGNATURE_URL_MAX);
+  const { error } = await supabase.from('admin_users').insert({
+    email: normalized, full_name: fullName, role_label: roleLabel,
+    signature_url: signatureUrl, added_by_email: normalizeEmail(currentAdminEmail),
+  });
+  if (error) {
+    if (error.code === '23505') throw new Error(`Email ${normalized} sudah terdaftar sebagai Admin.`);
+    throw new Error(`Gagal mendaftarkan admin: ${error.message}`);
   }
+  if (payload.useAsQrSignature && signatureUrl) {
+    const { error: settingsError } = await supabase.from('school_settings')
+      .update({ treasurer_signature_url: signatureUrl }).eq('id','default');
+    if (settingsError) throw new Error(`Admin tersimpan, tetapi tanda tangan belum diperbarui: ${settingsError.message}`);
+  }
+  return { id: normalized, email: normalized, fullName, roleLabel, signatureUrl, addedByEmail: normalizeEmail(currentAdminEmail) };
 }
 
 export async function updateAdminUser(
@@ -1295,55 +1237,25 @@ export async function updateAdminUser(
   payload: Pick<AdminInputPayload, 'fullName' | 'roleLabel' | 'signatureUrl' | 'useAsQrSignature'>
 ): Promise<void> {
   const normalized = normalizeEmail(adminEmail);
-  const path = `${ADMINS_COLLECTION}/${normalized}`;
-  const adminRef = doc(db, ADMINS_COLLECTION, normalized);
-  const signatureUrl = (payload.signatureUrl ?? '').slice(
-    0,
-    BLUEPRINT_LIMITS.SIGNATURE_URL_MAX
-  );
-  try {
-    await updateDoc(adminRef, {
-      fullName: sanitizeString(
-        payload.fullName,
-        BLUEPRINT_LIMITS.EMPLOYEE_NAME_MAX,
-        'Admin Sekolah'
-      ),
-      roleLabel: sanitizeString(
-        payload.roleLabel,
-        BLUEPRINT_LIMITS.ADMIN_ROLE_MAX,
-        'Admin'
-      ),
-      signatureUrl,
-      updatedAt: serverTimestamp(),
-    });
-
-    if (payload.useAsQrSignature) {
-      await updateDoc(doc(db, SETTINGS_COLLECTION, SHARED_SETTINGS_DOC_ID), {
-        treasurerSignatureUrl: signatureUrl,
-        updatedAt: serverTimestamp(),
-      });
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
+  const signatureUrl = (payload.signatureUrl ?? '').slice(0, BLUEPRINT_LIMITS.SIGNATURE_URL_MAX);
+  const { error } = await supabase.from('admin_users').update({
+    full_name: sanitizeString(payload.fullName, BLUEPRINT_LIMITS.EMPLOYEE_NAME_MAX, 'Admin Sekolah'),
+    role_label: sanitizeString(payload.roleLabel, BLUEPRINT_LIMITS.ADMIN_ROLE_MAX, 'Admin'),
+    signature_url: signatureUrl,
+  }).eq('email', normalized);
+  if (error) throw new Error(`Gagal memperbarui admin: ${error.message}`);
+  if (payload.useAsQrSignature) {
+    const { error: settingsError } = await supabase.from('school_settings')
+      .update({ treasurer_signature_url: signatureUrl }).eq('id','default');
+    if (settingsError) throw new Error(`Data admin diperbarui, tetapi tanda tangan belum: ${settingsError.message}`);
   }
 }
 
-export async function deleteAdminUser(
-  adminEmail: string,
-  currentAdminEmail: string
-): Promise<void> {
+export async function deleteAdminUser(adminEmail: string, currentAdminEmail: string): Promise<void> {
   const normalized = normalizeEmail(adminEmail);
   const current = normalizeEmail(currentAdminEmail);
-  if (normalized === BOOTSTRAP_ADMIN_EMAIL) {
-    throw new Error('Admin Utama tidak dapat dihapus.');
-  }
-  if (normalized === current) {
-    throw new Error('Anda tidak dapat menghapus akun Anda sendiri.');
-  }
-  const path = `${ADMINS_COLLECTION}/${normalized}`;
-  try {
-    await deleteDoc(doc(db, ADMINS_COLLECTION, normalized));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+  if (normalized === BOOTSTRAP_ADMIN_EMAIL) throw new Error('Admin Utama tidak dapat dihapus.');
+  if (normalized === current) throw new Error('Anda tidak dapat menghapus akun Anda sendiri.');
+  const { error } = await supabase.from('admin_users').delete().eq('email', normalized);
+  if (error) throw new Error(`Gagal menghapus admin: ${error.message}`);
 }
