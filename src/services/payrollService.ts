@@ -262,192 +262,17 @@ export async function ensureInitialSetup(
   email?: string | null,
   displayName?: string | null
 ): Promise<void> {
-  const normalized = normalizeEmail(email);
-  const sharedSettingsRef = doc(db, SETTINGS_COLLECTION, SHARED_SETTINGS_DOC_ID);
-
-  try {
-    if (normalized === BOOTSTRAP_ADMIN_EMAIL) {
-      const adminRef = doc(db, ADMINS_COLLECTION, normalized);
-      const adminSnap = await getDoc(adminRef);
-      if (!adminSnap.exists()) {
-        await setDoc(adminRef, {
-          email: normalized,
-          fullName: sanitizeString(
-            displayName || DEFAULT_SETTINGS.treasurerName,
-            BLUEPRINT_LIMITS.EMPLOYEE_NAME_MAX,
-            DEFAULT_SETTINGS.treasurerName
-          ),
-          roleLabel: 'Admin Utama',
-          addedByEmail: normalized,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-    }
-
-    const sharedSnap = await getDoc(sharedSettingsRef);
-    if (sharedSnap.exists()) return;
-
-    const legacySettingsRef = doc(db, SETTINGS_COLLECTION, uid);
-    const legacySnap = await getDoc(legacySettingsRef);
-
-    if (legacySnap.exists()) {
-      const legacy = legacySnap.data() as Partial<SchoolSettings>;
-      await setDoc(sharedSettingsRef, {
-        ownerId: uid,
-        schoolName: sanitizeString(
-          legacy.schoolName || DEFAULT_SETTINGS.schoolName,
-          BLUEPRINT_LIMITS.SCHOOL_NAME_MAX,
-          DEFAULT_SETTINGS.schoolName
-        ),
-        treasurerName: sanitizeString(
-          legacy.treasurerName || DEFAULT_SETTINGS.treasurerName,
-          BLUEPRINT_LIMITS.TREASURER_NAME_MAX,
-          DEFAULT_SETTINGS.treasurerName
-        ),
-        foundationTreasurerName: sanitizeString(
-          legacy.foundationTreasurerName || DEFAULT_SETTINGS.foundationTreasurerName,
-          BLUEPRINT_LIMITS.FOUNDATION_TREASURER_NAME_MAX,
-          DEFAULT_SETTINGS.foundationTreasurerName
-        ),
-        foundationTreasurerNiy: sanitizeString(
-          legacy.foundationTreasurerNiy || DEFAULT_SETTINGS.foundationTreasurerNiy,
-          BLUEPRINT_LIMITS.NIY_MAX,
-          DEFAULT_SETTINGS.foundationTreasurerNiy
-        ),
-        treasurerSignatureUrl: (legacy.treasurerSignatureUrl ?? '').slice(
-          0,
-          BLUEPRINT_LIMITS.SIGNATURE_URL_MAX
-        ),
-        rateMengajar: clampNumber(
-          legacy.rateMengajar ?? DEFAULT_SETTINGS.rateMengajar,
-          0,
-          BLUEPRINT_LIMITS.MAX_RATE
-        ),
-        rateRapat: clampNumber(
-          legacy.rateRapat ?? DEFAULT_SETTINGS.rateRapat,
-          0,
-          BLUEPRINT_LIMITS.MAX_RATE
-        ),
-        seededInitialData: true,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-
-      const existingEmpSnap = await getDocs(
-        query(collection(db, EMPLOYEES_COLLECTION), limit(1))
-      );
-      if (existingEmpSnap.empty) {
-        const existingRecSnap = await getDocs(collection(db, PAYROLL_COLLECTION));
-        const empBatch = writeBatch(db);
-        if (!existingRecSnap.empty) {
-          const seenNames = new Set<string>();
-          existingRecSnap.docs.forEach((recDoc) => {
-            const r = recDoc.data() as PayrollRecord;
-            const key = (r.employeeName ?? '').trim().toLowerCase();
-            if (!key || seenNames.has(key)) return;
-            seenNames.add(key);
-            const empRef = doc(collection(db, EMPLOYEES_COLLECTION));
-            empBatch.set(empRef, {
-              ownerId: uid,
-              fullName: sanitizeString(r.employeeName, BLUEPRINT_LIMITS.EMPLOYEE_NAME_MAX, 'Pegawai Sekolah'),
-              email: '',
-              role: r.role === 'Karyawan' ? 'Karyawan' : 'Guru',
-              employmentStatus: r.employmentStatus || 'Tetap',
-              position: r.role === 'Karyawan' ? 'Staf Sekolah' : 'Guru',
-              defaultBaseSalary: r.employmentStatus === 'Tetap' ? clampNumber(r.baseSalary, 0, BLUEPRINT_LIMITS.MAX_COMPONENT) : 0,
-              defaultAllowance: clampNumber(r.allowance, 0, BLUEPRINT_LIMITS.MAX_COMPONENT),
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
-          });
-        } else {
-          getInitialSampleEmployees(uid).forEach((emp, index) => {
-            const empRef = doc(collection(db, EMPLOYEES_COLLECTION), `emp_${uid.slice(0, 12)}_${index + 1}`);
-            empBatch.set(empRef, {
-              ...emp,
-              email: '',
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
-          });
-        }
-        await empBatch.commit();
-      }
-      return;
-    }
-
-    const batch = writeBatch(db);
-    const treasurerName = sanitizeString(
-      displayName || DEFAULT_SETTINGS.treasurerName,
-      BLUEPRINT_LIMITS.TREASURER_NAME_MAX,
-      DEFAULT_SETTINGS.treasurerName
-    );
-
-    const initialSettings: SchoolSettings = {
-      ownerId: uid,
-      schoolName: DEFAULT_SETTINGS.schoolName,
-      treasurerName,
-      foundationTreasurerName: DEFAULT_SETTINGS.foundationTreasurerName,
-      foundationTreasurerNiy: DEFAULT_SETTINGS.foundationTreasurerNiy,
-      treasurerSignatureUrl: '',
-      rateMengajar: DEFAULT_SETTINGS.rateMengajar,
-      rateRapat: DEFAULT_SETTINGS.rateRapat,
-      seededInitialData: true,
-    };
-
-    batch.set(sharedSettingsRef, {
-      ...initialSettings,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-
-    const samples = getInitialSampleRecords(uid);
-    samples.forEach((item, index) => {
-      const recordRef = doc(collection(db, PAYROLL_COLLECTION), `seed_${uid.slice(0, 12)}_${index + 1}`);
-      const code = item.verificationCode || buildFallbackVerificationCode(recordRef.id, item.periodMonth);
-      batch.set(recordRef, {
-        ...item,
-        verificationCode: code,
-        driveLink: '',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      const verRef = doc(db, SLIP_VERIFICATIONS_COLLECTION, code);
-      batch.set(verRef, {
-        ...buildSlipVerificationPayload({
-          verificationCode: code,
-          slipId: recordRef.id,
-          employeeName: item.employeeName,
-          role: item.role,
-          employmentStatus: item.employmentStatus,
-          periodMonth: item.periodMonth,
-          dateLabel: item.dateLabel,
-          totalPay: item.totalPay,
-          status: item.status,
-          driveLink: '',
-          settings: initialSettings,
-        }),
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    });
-
-    const sampleEmployees = getInitialSampleEmployees(uid);
-    sampleEmployees.forEach((emp, index) => {
-      const empRef = doc(collection(db, EMPLOYEES_COLLECTION), `emp_${uid.slice(0, 12)}_${index + 1}`);
-      batch.set(empRef, {
-        ...emp,
-        email: '',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    });
-
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `${SETTINGS_COLLECTION}/${SHARED_SETTINGS_DOC_ID}`);
-  }
+  const { error } = await supabase.from('school_settings').upsert({
+    id: 'default',
+    school_name: DEFAULT_SETTINGS.schoolName,
+    treasurer_name: sanitizeString(displayName || DEFAULT_SETTINGS.treasurerName, BLUEPRINT_LIMITS.TREASURER_NAME_MAX, DEFAULT_SETTINGS.treasurerName),
+    foundation_treasurer_name: DEFAULT_SETTINGS.foundationTreasurerName,
+    foundation_treasurer_niy: DEFAULT_SETTINGS.foundationTreasurerNiy,
+    rate_mengajar: DEFAULT_SETTINGS.rateMengajar,
+    rate_rapat: DEFAULT_SETTINGS.rateRapat,
+    seeded_initial_data: false,
+  }, { onConflict: 'id', ignoreDuplicates: true });
+  if (error) throw new Error(`Gagal menyiapkan pengaturan sekolah: ${error.message}`);
 }
 
 export function subscribeToSettings(
@@ -455,47 +280,36 @@ export function subscribeToSettings(
   onData: (settings: SchoolSettings) => void,
   onError?: (err: Error) => void
 ): () => void {
-  const path = `${SETTINGS_COLLECTION}/${SHARED_SETTINGS_DOC_ID}`;
-  const settingsRef = doc(db, SETTINGS_COLLECTION, SHARED_SETTINGS_DOC_ID);
-  return onSnapshot(
-    settingsRef,
-    (snap) => {
-      if (snap.exists()) {
-        const data = snap.data() as SchoolSettings;
-        onData({
-          ...data,
-          foundationTreasurerName:
-            data.foundationTreasurerName || DEFAULT_SETTINGS.foundationTreasurerName,
-          foundationTreasurerNiy:
-            data.foundationTreasurerNiy || DEFAULT_SETTINGS.foundationTreasurerNiy,
-          treasurerSignatureUrl: data.treasurerSignatureUrl || '',
-        });
-      } else {
-        onData({
-          ownerId: uid,
-          schoolName: DEFAULT_SETTINGS.schoolName,
-          treasurerName: DEFAULT_SETTINGS.treasurerName,
-          foundationTreasurerName: DEFAULT_SETTINGS.foundationTreasurerName,
-          foundationTreasurerNiy: DEFAULT_SETTINGS.foundationTreasurerNiy,
-          treasurerSignatureUrl: '',
-          rateMengajar: DEFAULT_SETTINGS.rateMengajar,
-          rateRapat: DEFAULT_SETTINGS.rateRapat,
-          seededInitialData: false,
-        });
-      }
-    },
-    (error) => {
-      if (onError) {
-        try {
-          handleFirestoreError(error, OperationType.GET, path);
-        } catch (wrapped) {
-          onError(wrapped as Error);
-        }
-      } else {
-        handleFirestoreError(error, OperationType.GET, path);
-      }
+  let active = true;
+  const load = async () => {
+    const { data, error } = await supabase.from('school_settings').select('*').eq('id','default').maybeSingle();
+    if (error) { if (active) onError?.(new Error(error.message)); return; }
+    if (!active) return;
+    if (!data) {
+      onData({
+        ownerId: uid, schoolName: DEFAULT_SETTINGS.schoolName, treasurerName: DEFAULT_SETTINGS.treasurerName,
+        foundationTreasurerName: DEFAULT_SETTINGS.foundationTreasurerName,
+        foundationTreasurerNiy: DEFAULT_SETTINGS.foundationTreasurerNiy,
+        treasurerSignatureUrl: '', rateMengajar: DEFAULT_SETTINGS.rateMengajar,
+        rateRapat: DEFAULT_SETTINGS.rateRapat, seededInitialData: false,
+      });
+      return;
     }
-  );
+    onData({
+      ownerId: uid, schoolName: data.school_name, treasurerName: data.treasurer_name,
+      foundationTreasurerName: data.foundation_treasurer_name,
+      foundationTreasurerNiy: data.foundation_treasurer_niy,
+      treasurerSignatureUrl: data.treasurer_signature_url ?? '',
+      rateMengajar: Number(data.rate_mengajar), rateRapat: Number(data.rate_rapat),
+      seededInitialData: Boolean(data.seeded_initial_data),
+      updatedAt: data.updated_at,
+    });
+  };
+  void load();
+  const channel = supabase.channel('gaji-school-settings')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'school_settings' }, () => { void load(); })
+    .subscribe();
+  return () => { active = false; void supabase.removeChannel(channel); };
 }
 
 function sortPayrollRecords(items: PayrollRecord[]): PayrollRecord[] {
