@@ -14,7 +14,7 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { User } from 'firebase/auth';
+import type { User } from '@supabase/supabase-js';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { supabase } from '../lib/supabase';
 import {
@@ -87,49 +87,6 @@ function sanitizeOptionalEmail(raw?: string | null): string {
   return normalized;
 }
 
-const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxpsEcpoymYe4N8QTO6ASXIHWEs7Eu-40vi4es2OfNEjzbac9aQtoQEEDEZ7OQwYxsr/exec";
-
-function callAppsScript(action: string, token: string, extra: Record<string, unknown> = {}): Promise<any> {
-  return new Promise((resolve, reject) => {
-    const callbackName = `gajiQudwahCallback_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-    const params = new URLSearchParams({
-      action,
-      token,
-      ...Object.fromEntries(
-        Object.entries(extra).map(([key, value]) => [key, String(value)])
-      ),
-      callback: callbackName,
-    });
-    const script = document.createElement("script");
-    const timeout = window.setTimeout(() => {
-      cleanup();
-      reject(new Error("Tidak dapat menghubungi Google Apps Script. Periksa doGet JSONP dan URL Web App."));
-    }, 20000);
-
-    const cleanup = () => {
-      window.clearTimeout(timeout);
-      delete (window as any)[callbackName];
-      script.remove();
-    };
-
-    (window as any)[callbackName] = (result: any) => {
-      cleanup();
-      if (!result || result.ok !== true) {
-        reject(new Error(result?.message || "Respons Apps Script tidak valid."));
-        return;
-      }
-      resolve(result);
-    };
-
-    script.onerror = () => {
-      cleanup();
-      reject(new Error("Gagal memuat respons Google Apps Script. Periksa URL dan deployment Web App."));
-    };
-    script.src = `${APPS_SCRIPT_URL}?${params.toString()}`;
-    document.head.appendChild(script);
-  });
-}
-
 export async function verifyUserAccess(user: User): Promise<{
   authorized: boolean;
   accessRole?: AccessRole;
@@ -139,45 +96,33 @@ export async function verifyUserAccess(user: User): Promise<{
 }> {
   const email = normalizeEmail(user.email);
   if (!email || !BLUEPRINT_LIMITS.EMAIL_PATTERN.test(email)) {
-    return { authorized: false, email, reason: "Akun Google Anda tidak memiliki alamat email yang valid." };
+    return { authorized: false, email, reason: 'Akun Google tidak memiliki alamat email yang valid.' };
   }
-  if (!user.emailVerified) {
-    return { authorized: false, email, reason: "Email akun Google Anda belum terverifikasi." };
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles').select('access_role,full_name').eq('id', user.id).maybeSingle();
+  if (profileError) return { authorized: false, email, reason: profileError.message };
+  if (profile?.access_role === 'admin') {
+    return { authorized: true, accessRole: 'admin', email };
   }
-
-  try {
-    const token = await user.getIdToken();
-    const result = await callAppsScript("cekAkses", token);
-    if (!result.allowed) {
-      return {
-        authorized: false,
-        email,
-        reason: result.message || `Akses ditolak: Email ${email} belum terdaftar.`,
-      };
-    }
-    const isAdmin = result.userType === "ADMIN";
-    return {
-      authorized: true,
-      accessRole: isAdmin ? "admin" : "member",
+  const { data: employee, error: employeeError } = await supabase
+    .from('employees').select('id,full_name,role,email').ilike('email', email).maybeSingle();
+  if (employeeError) return { authorized: false, email, reason: employeeError.message };
+  if (!employee) {
+    return { authorized: false, email, reason: `Akses ditolak: email ${email} belum terdaftar sebagai Admin atau Guru/Karyawan.` };
+  }
+  return {
+    authorized: true,
+    accessRole: 'member',
+    email,
+    staffProfile: {
+      id: employee.id,
       email,
-      ...(!isAdmin ? {
-        staffProfile: {
-          id: String(result.employeeId || ""),
-          email,
-          employeeId: String(result.employeeId || ""),
-          fullName: String(result.fullName || ""),
-          role: result.role === "Karyawan" ? "Karyawan" : "Guru",
-          addedByEmail: "",
-        },
-      } : {}),
-    };
-  } catch (error) {
-    return {
-      authorized: false,
-      email,
-      reason: error instanceof Error ? error.message : "Tidak dapat menghubungi server akses Gaji Qudwah.",
-    };
-  }
+      employeeId: employee.id,
+      fullName: employee.full_name,
+      role: employee.role === 'Karyawan' ? 'Karyawan' : 'Guru',
+      addedByEmail: '',
+    },
+  };
 }
 
 export interface PayrollInputPayload {
