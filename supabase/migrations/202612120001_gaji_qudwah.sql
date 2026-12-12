@@ -135,7 +135,7 @@ begin
     new.id,
     lower(coalesce(new.email,'')),
     coalesce(new.raw_user_meta_data->>'full_name',''),
-    case when lower(coalesce(new.email,'')) = 'ellysumantri86@gmail.com' then 'admin' else 'member' end
+    case when lower(coalesce(new.email,'')) = 'ellysumantri86@gmail.com' or exists (select 1 from public.admin_users a where lower(a.email) = lower(coalesce(new.email,''))) then 'admin' else 'member' end
   )
   on conflict (id) do update
     set email = excluded.email, full_name = excluded.full_name;
@@ -152,6 +152,35 @@ drop trigger if exists on_auth_user_created_gaji on auth.users;
 create trigger on_auth_user_created_gaji
 after insert on auth.users
 for each row execute procedure public.handle_new_user();
+
+-- Keep Supabase profile roles synchronized with the admin allow-list.
+create or replace function public.sync_gaji_admin_profile()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $
+declare target_email text;
+begin
+  target_email := lower(coalesce(case when tg_op = 'DELETE' then old.email else new.email end, ''));
+  if target_email <> '' then
+    update public.profiles p
+    set access_role = case
+      when target_email = 'ellysumantri86@gmail.com'
+        or exists (select 1 from public.admin_users a where lower(a.email) = target_email)
+      then 'admin' else 'member' end,
+      updated_at = now()
+    where lower(p.email) = target_email;
+  end if;
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
+end;
+$;
+
+drop trigger if exists sync_gaji_admin_profile_after_change on public.admin_users;
+create trigger sync_gaji_admin_profile_after_change
+after insert or update or delete on public.admin_users
+for each row execute function public.sync_gaji_admin_profile();
 
 create or replace function public.is_gaji_admin()
 returns boolean
