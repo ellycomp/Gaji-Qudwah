@@ -157,12 +157,17 @@ create or replace function public.is_gaji_admin()
 returns boolean
 language sql stable security definer
 set search_path = public
-as $$
-  select exists (
-    select 1 from public.profiles p
-    where p.id = auth.uid() and p.access_role = 'admin'
-  );
-$$;
+as $
+  select
+    exists (
+      select 1 from public.profiles p
+      where p.id = auth.uid() and p.access_role = 'admin'
+    )
+    or exists (
+      select 1 from public.admin_users a
+      where lower(a.email) = lower(coalesce(auth.jwt()->>'email',''))
+    );
+$;
 
 create or replace function public.verify_gaji_slip(p_code text)
 returns table (
