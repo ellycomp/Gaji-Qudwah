@@ -1,21 +1,4 @@
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDoc,
-  getDocs,
-  limit,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  Timestamp,
-  updateDoc,
-  where,
-  writeBatch,
-} from 'firebase/firestore';
 import type { User } from '@supabase/supabase-js';
-import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { supabase } from '../lib/supabase';
 import {
   AccessRole,
@@ -28,8 +11,6 @@ import {
   EmployeeRole,
   EmploymentStatus,
   generateVerificationCode,
-  getInitialSampleEmployees,
-  getInitialSampleRecords,
   PayrollRecord,
   SchoolSettings,
   SlipStatus,
@@ -250,10 +231,8 @@ function buildSlipVerificationPayload(params: {
 }
 
 function toMillis(val: unknown): number {
-  if (val instanceof Timestamp) return val.toMillis();
-  if (val && typeof val === 'object' && 'seconds' in val) {
-    return Number((val as { seconds: number }).seconds) * 1000;
-  }
+  if (typeof val === 'string' || typeof val === 'number') return new Date(val).getTime() || 0;
+  if (val && typeof val === 'object' && 'seconds' in val) return Number((val as {seconds:number}).seconds)*1000;
   return 0;
 }
 
@@ -600,35 +579,6 @@ export function subscribeToEmployees(
     .on('postgres_changes', { event: '*', schema: 'public', table: 'employees' }, () => { void load(); })
     .subscribe();
   return () => { active = false; void supabase.removeChannel(channel); };
-}
-
-async function syncRecordsEmailForEmployee(
-  batch: ReturnType<typeof writeBatch>,
-  employeeId: string,
-  fullName: string,
-  newEmail: string,
-  previousEmail: string
-) {
-  const recSnap = await getDocs(collection(db, PAYROLL_COLLECTION));
-  const targetNameKey = fullName.trim().toLowerCase();
-
-  recSnap.docs.forEach((recDoc) => {
-    const rec = recDoc.data() as PayrollRecord;
-    const matchById = rec.employeeId === employeeId;
-    const matchByEmail =
-      previousEmail && normalizeEmail(rec.recipientEmail) === previousEmail;
-    const matchByName =
-      !rec.employeeId &&
-      rec.employeeName.trim().toLowerCase() === targetNameKey;
-
-    if (matchById || matchByEmail || matchByName) {
-      batch.update(recDoc.ref, {
-        employeeId,
-        recipientEmail: newEmail,
-        updatedAt: serverTimestamp(),
-      });
-    }
-  });
 }
 
 export async function createEmployeeRecipient(
