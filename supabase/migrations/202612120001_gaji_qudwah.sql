@@ -124,7 +124,7 @@ begin
   insert into public.profiles(id,email,full_name,access_role)
   values(new.id,normalized_email,coalesce(new.raw_user_meta_data->>'full_name',new.raw_user_meta_data->>'name',''),
     case when normalized_email='ellysumantri86@gmail.com' or exists(select 1 from public.admin_users a where lower(a.email)=normalized_email) then 'admin' else 'member' end)
-  on conflict(id) do update set email=excluded.email,full_name=excluded.full_name;
+  on conflict(id) do update set email=excluded.email,full_name=excluded.full_name,access_role=excluded.access_role;
   if normalized_email='ellysumantri86@gmail.com' then
     insert into public.admin_users(email,full_name,role_label,added_by_email)
     values(normalized_email,coalesce(new.raw_user_meta_data->>'full_name','Admin Utama'),'Admin Utama',normalized_email)
