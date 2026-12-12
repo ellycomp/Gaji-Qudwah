@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
+import type { User } from '@supabase/supabase-js';
 import { Calculator, History, Home, LogOut, Settings, Users } from 'lucide-react';
 import { SCHOOL_LOGO_DATA_URL } from './assets/schoolLogo';
 import { AdminFormModal } from './components/AdminFormModal';
@@ -13,7 +13,7 @@ import { PegawaiView } from './components/PegawaiView';
 import { PengaturanView } from './components/PengaturanView';
 import { RiwayatView } from './components/RiwayatView';
 import { VerifySlipView } from './components/VerifySlipView';
-import { auth, googleProvider } from './lib/firebase';
+import { supabase } from './lib/supabase';
 import {
   addAdminUser,
   AdminInputPayload,
@@ -149,9 +149,8 @@ function GajiKuApp() {
 
   useEffect(() => {
     let active = true;
-    const unsub = onAuthStateChanged(auth, async (currentUser) => {
+    const applySession = async (currentUser: User | null) => {
       if (!active) return;
-
       if (!currentUser) {
         setUser(null);
         setAccessRole(null);
@@ -160,52 +159,44 @@ function GajiKuApp() {
         setAuthReady(true);
         return;
       }
-
       setIsVerifyingAccess(true);
       try {
         const result = await verifyUserAccess(currentUser);
         if (!active) return;
-
         if (!result.authorized || !result.accessRole) {
           setAccessRole(null);
           setStaffProfile(null);
           setUser(null);
-          setAuthError(
-            result.reason ||
-              'Akses ditolak. Hanya Admin atau Guru/Karyawan terdaftar yang dapat masuk.'
-          );
-          await signOut(auth);
+          setAuthError(result.reason || 'Akses ditolak. Email belum terdaftar sebagai Admin atau Guru/Karyawan.');
+          await supabase.auth.signOut();
         } else {
           setAuthError(null);
           setUser(currentUser);
           setAccessRole(result.accessRole);
           setStaffProfile(result.staffProfile ?? null);
-          if (result.accessRole === 'member') {
-            setActiveTab('riwayat');
-          }
+          if (result.accessRole === 'member') setActiveTab('riwayat');
         }
       } catch (err) {
         if (!active) return;
         setAccessRole(null);
         setStaffProfile(null);
         setUser(null);
-        setAuthError(
-          err instanceof Error
-            ? err.message
-            : 'Gagal memverifikasi status akses pengguna.'
-        );
-        await signOut(auth).catch(() => undefined);
+        setAuthError(err instanceof Error ? err.message : 'Gagal memverifikasi hak akses.');
+        await supabase.auth.signOut().catch(() => undefined);
       } finally {
         if (active) {
           setIsVerifyingAccess(false);
           setAuthReady(true);
         }
       }
+    };
+    void supabase.auth.getSession().then(({ data }) => applySession(data.session?.user ?? null));
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      void applySession(session?.user ?? null);
     });
-
     return () => {
       active = false;
-      unsub();
+      listener.subscription.unsubscribe();
     };
   }, []);
 
@@ -226,10 +217,10 @@ function GajiKuApp() {
     const init = async () => {
       try {
         if (accessRole === 'admin') {
-          await ensureInitialSetup(user.uid, user.email, user.displayName);
+          await ensureInitialSetup(user.id, user.email, user.user_metadata?.full_name ?? user.user_metadata?.name);
           if (cancelled) return;
           unsubSettings = subscribeToSettings(
-            user.uid,
+            user.id,
             (nextSettings) => setSettings(nextSettings),
             (err) => setDataError(err)
           );
@@ -287,7 +278,8 @@ function GajiKuApp() {
     setAuthError(null);
     setIsSigningIn(true);
     try {
-      await signInWithPopup(auth, googleProvider);
+      const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } });
+      if (error) throw error;
     } catch (err) {
       setAuthError(
         err instanceof Error
@@ -300,7 +292,7 @@ function GajiKuApp() {
   };
 
   const handleSignOut = async () => {
-    await signOut(auth);
+    await supabase.auth.signOut();
     setSelectedRecordId(null);
     setEditingDraft(null);
     setPreselectedEmployee(null);
@@ -510,7 +502,7 @@ function GajiKuApp() {
   // Restricted Read-Only View for Registered Guru & Karyawan
   if (accessRole === 'member') {
     const memberName =
-      staffProfile?.fullName || user.displayName || 'Pegawai Sekolah';
+      staffProfile?.fullName || (user.user_metadata?.full_name ?? user.user_metadata?.name) || 'Pegawai Sekolah';
     const memberRoleLabel = staffProfile?.role || 'Pegawai';
 
     return (
