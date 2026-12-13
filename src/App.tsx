@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
-import { Calculator, FileClock, History, Home, LogOut, Settings, Users } from 'lucide-react';
+import { Calculator, ClipboardCheck, FileClock, History, Home, LogOut, Settings, Users } from 'lucide-react';
 import { SCHOOL_LOGO_DATA_URL } from './assets/schoolLogo';
 import { AdminFormModal } from './components/AdminFormModal';
+import { AbsensiView } from './components/AbsensiView';
 import { BerandaView } from './components/BerandaView';
 import { EmployeeFormModal } from './components/EmployeeFormModal';
 import { DraftGajiView } from './components/DraftGajiView';
@@ -54,7 +55,7 @@ import {
   StaffAccessRecord,
 } from './types/payroll';
 
-type ActiveTab = 'beranda' | 'hitung' | 'pegawai' | 'draft' | 'riwayat' | 'pengaturan';
+type ActiveTab = 'beranda' | 'hitung' | 'pegawai' | 'draft' | 'riwayat' | 'absensi' | 'pengaturan';
 
 function readVerifyCodeFromUrl(): string | null {
   if (typeof window === 'undefined') return null;
@@ -105,6 +106,7 @@ function GajiKuApp() {
   const [dataError, setDataError] = useState<Error | null>(null);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('beranda');
+  const [memberShowAttendance, setMemberShowAttendance] = useState(false);
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
   const [editingDraft, setEditingDraft] = useState<PayrollRecord | null>(null);
   const [preselectedEmployee, setPreselectedEmployee] =
@@ -616,9 +618,12 @@ function GajiKuApp() {
           </div>
         </header>
 
+        <div className="max-w-5xl mx-auto w-full px-4 pt-3 flex gap-2"><button onClick={() => setMemberShowAttendance(false)} className={\`rounded-xl px-4 py-2 text-sm font-semibold \${!memberShowAttendance?'bg-[#D3E4FF] text-[#001C38]':'bg-white border'}\`}>Riwayat Gaji</button><button onClick={() => setMemberShowAttendance(true)} className={\`rounded-xl px-4 py-2 text-sm font-semibold \${memberShowAttendance?'bg-[#D3E4FF] text-[#001C38]':'bg-white border'}\`}>Absensi</button></div>
         <main className="flex-1 px-4 md:px-8 py-6">
           <div className="max-w-5xl mx-auto">
-            {selectedRecord ? (
+            {memberShowAttendance ? (
+              <AbsensiView userEmail={user.email || ''} userName={memberName} isAdmin={false} isVerifier={user.email?.toLowerCase()==='yudistiraelisabakti@gmail.com'} employees={[]} />
+            ) : selectedRecord ? (
               <HasilPerhitunganView
                 record={selectedRecord}
                 settings={settings}
@@ -661,6 +666,7 @@ function GajiKuApp() {
     { id: 'pegawai', label: 'Pegawai', icon: Users },
     { id: 'draft', label: 'Draft Gaji', icon: FileClock },
     { id: 'riwayat', label: 'Riwayat', icon: History },
+    { id: 'absensi', label: 'Absensi', icon: ClipboardCheck },
     { id: 'pengaturan', label: 'Pengaturan', icon: Settings },
   ];
 
@@ -841,6 +847,8 @@ function GajiKuApp() {
                 records={records}
                 onSelectRecord={(rec) => setSelectedRecordId(rec.id)}
               />
+            ) : activeTab === 'absensi' ? (
+              <AbsensiView userEmail={user.email || ''} userName={staffProfile?.fullName || settings.treasurerName} isAdmin={true} isVerifier={true} employees={employees} />
             ) : activeTab === 'riwayat' ? (
               <RiwayatView
                 records={records}
