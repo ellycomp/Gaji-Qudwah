@@ -682,6 +682,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
                   <button type="button" onClick={() => stepHours(setWorkHours, 1)} aria-label="Tambah jam kerja" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#005EA4] text-white"><Plus className="w-4 h-4" /></button>
                 </div>
               </div>
+            )}
           </section>
 
           {/* Card 3: Honor Tambahan */}
