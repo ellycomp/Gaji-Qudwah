@@ -42,7 +42,7 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
  const [selectedLessons,setSelectedLessons]=useState<string[]>(['1']);
  const [status,setStatus]=useState('Hadir');
  const [note,setNote]=useState('');
- const [selectedEmail,setSelectedEmail]=useState(userEmail);
+ const [selectedEmails,setSelectedEmails]=useState<string[]>([userEmail.toLowerCase()]);
  const [rows,setRows]=useState<AttendanceRow[]>([]);
  const [busy,setBusy]=useState(false);
  const [deletingId,setDeletingId]=useState<string|null>(null);
@@ -50,7 +50,7 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
  const [filter,setFilter]=useState<'pending'|'all'>('pending');
  const [attendancePage,setAttendancePage]=useState<'absensi'|'rapat'>('absensi');
  const people=useMemo(()=>employees.filter(e=>e.email).map(e=>({email:e.email!,name:e.fullName})),[employees]);
- const selectedPerson=people.find(p=>p.email.toLowerCase()===selectedEmail.toLowerCase());
+ const selectedPeople=people.filter(p=>selectedEmails.includes(p.email.toLowerCase()));
  const load=async()=>{
   let q=supabase.from('attendance_records').select('*').order('attendance_date',{ascending:false}).order('created_at',{ascending:false});
   if(!isVerifier) q=q.eq('employee_email',userEmail.toLowerCase());
@@ -62,23 +62,22 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
  useEffect(()=>{void load();},[userEmail,isVerifier,filter]);
  const submit=async()=>{
   setBusy(true);setMessage('');
-  const own = !isAdmin || !selectedPerson;
-  const email=own?userEmail.toLowerCase():selectedEmail.toLowerCase();
-  const name=own?userName:selectedPerson?.name??userName;
+  const targets = isAdmin ? selectedPeople : [{email:userEmail.toLowerCase(),name:userName}];
+  if(!targets.length){setMessage('Pilih minimal satu nama pegawai.');setBusy(false);return;}
   if(!effectiveDates.length){setMessage('Tidak ada tanggal efektif Senin–Jumat pada rentang yang dipilih.');setBusy(false);return;}
   if(isAdmin && dateEnd<date){setMessage('Tanggal akhir tidak boleh lebih awal dari tanggal mulai.');setBusy(false);return;}
   if(isAdmin && (new Date(dateEnd+'T00:00:00Z').getTime()-new Date(date+'T00:00:00Z').getTime())/86400000>92){setMessage('Rentang tanggal maksimal 93 hari.');setBusy(false);return;}
   const lessonsToSubmit = isAdmin ? selectedLessons : [lesson];
   if(type==='jam_pelajaran' && lessonsToSubmit.length===0){setMessage('Pilih minimal satu jam pelajaran.');setBusy(false);return;}
   const items: any[] = type==='jam_pelajaran'
-   ? effectiveDates.flatMap(attendance_date=>lessonsToSubmit.map(value=>{
+   ? targets.flatMap(person=>effectiveDates.flatMap(attendance_date=>lessonsToSubmit.map(value=>{
       const index=Number(value)-1;
-      return {employee_email:email,employee_name:name,attendance_type:type,class_group:classGroup,lesson_number:index+1,start_time:lessonSchedule[index][0],end_time:lessonSchedule[index][1],attendance_status:status,note:note.trim(),attendance_date};
-     }))
-   : effectiveDates.map(attendance_date=>({employee_email:email,employee_name:name,attendance_type:type,class_group:null,lesson_number:null,start_time:null,end_time:null,attendance_status:status,note:note.trim(),attendance_date}));
+      return {employee_email:person.email.toLowerCase(),employee_name:person.name,attendance_type:type,class_group:classGroup,lesson_number:index+1,start_time:lessonSchedule[index][0],end_time:lessonSchedule[index][1],attendance_status:status,note:note.trim(),attendance_date};
+     })))
+   : targets.flatMap(person=>effectiveDates.map(attendance_date=>({employee_email:person.email.toLowerCase(),employee_name:person.name,attendance_type:type,class_group:null,lesson_number:null,start_time:null,end_time:null,attendance_status:status,note:note.trim(),attendance_date})));
   const {error}=await supabase.from('attendance_records').insert(items);
   if(error)setMessage('Gagal menyimpan absensi: '+error.message);
-  else {setMessage(`Absensi berhasil dikirim untuk verifikasi: ${items.length} catatan (${effectiveDates.length} hari efektif${type==='jam_pelajaran'?`, ${lessonsToSubmit.length} jam pelajaran`:''}).`);setNote('');await load();}
+  else {setMessage(`Absensi berhasil dikirim untuk verifikasi: ${items.length} catatan untuk ${targets.length} pegawai (${effectiveDates.length} hari efektif${type==='jam_pelajaran'?`, ${lessonsToSubmit.length} jam pelajaran`:''}).`);setNote('');await load();}
   setBusy(false);
  };
  const verify=async(id:string,approved:boolean)=>{
@@ -104,7 +103,7 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
   <div><h2 className="text-xl font-bold text-[#0B1C30]">Absensi Guru & Karyawan</h2><p className="text-sm text-[#64748B]">Hari kerja efektif Senin–Jumat · WIB</p></div>
   <section className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E2E8F0] shadow-sm flex flex-col gap-4">
    <h3 className="font-semibold flex items-center gap-2"><CalendarDays className="w-5 h-5 text-[#005EA4]"/> Isi Absensi</h3>
-   {isAdmin && people.length>0 && <label className="text-sm flex flex-col gap-1">Nama pegawai<select value={selectedEmail} onChange={e=>setSelectedEmail(e.target.value)} className="min-h-11 border rounded-xl px-3">{people.map(p=><option key={p.email} value={p.email}>{p.name}</option>)}</select></label>}
+   {isAdmin && people.length>0 && <div className="flex flex-col gap-2"><div className="flex items-center justify-between gap-2"><span className="text-sm font-medium">Nama pegawai (dapat memilih lebih dari satu)</span><span className="text-xs text-[#64748B]">{selectedPeople.length} dipilih</span></div><div className="flex gap-2"><button type="button" onClick={()=>setSelectedEmails(people.map(p=>p.email.toLowerCase()))} className="rounded-lg border px-3 py-2 text-xs font-semibold">Pilih Semua</button><button type="button" onClick={()=>setSelectedEmails([])} className="rounded-lg border px-3 py-2 text-xs font-semibold">Hapus Pilihan</button></div><div className="max-h-56 overflow-y-auto rounded-xl border p-2 grid grid-cols-1 sm:grid-cols-2 gap-2">{people.map(p=>{const email=p.email.toLowerCase();const checked=selectedEmails.includes(email);return <label key={email} className={`flex items-center gap-2 rounded-lg border p-3 cursor-pointer ${checked?'border-[#005EA4] bg-[#D3E4FF]':'border-[#E2E8F0] bg-white'}`}><input type="checkbox" checked={checked} onChange={e=>setSelectedEmails(current=>e.target.checked?[...current,email]:current.filter(value=>value!==email))}/><span className="text-sm">{p.name}</span></label>;})}</div></div>}
    {isAdmin ? <div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><label className="text-sm flex flex-col gap-1">Tanggal mulai<input type="date" value={date} onChange={e=>setDate(e.target.value)} className="min-h-11 border rounded-xl px-3"/></label><label className="text-sm flex flex-col gap-1">Tanggal akhir<input type="date" min={date} value={dateEnd} onChange={e=>setDateEnd(e.target.value)} className="min-h-11 border rounded-xl px-3"/></label><p className="sm:col-span-2 rounded-xl bg-blue-50 p-3 text-xs text-blue-800">Admin dapat mengisi beberapa hari sekaligus. Sistem otomatis hanya memilih Senin–Jumat dan melewati Sabtu–Minggu. {effectiveDates.length} hari efektif terpilih{effectiveDates.length>0?`: ${effectiveDates[0]} s.d. ${effectiveDates[effectiveDates.length-1]}`:'.'}</p></div> : <label className="text-sm flex flex-col gap-1">Tanggal<input type="date" value={date} onChange={e=>setDate(e.target.value)} className="min-h-11 border rounded-xl px-3"/></label>}
    <div className="grid grid-cols-2 gap-2">
     <button type="button" onClick={()=>setType('jam_pelajaran')} className={`rounded-xl p-3 border text-sm font-semibold ${type==='jam_pelajaran'?'bg-[#D3E4FF] border-[#005EA4]':'bg-white'}`}>Per Jam Pelajaran</button>
