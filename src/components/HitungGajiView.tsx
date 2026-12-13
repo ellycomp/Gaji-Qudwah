@@ -129,6 +129,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
   );
 
   const isTetap = employmentStatus === 'Tetap';
+  const isBaseSalaryActive = employmentStatus === 'Tetap' || employmentStatus === 'Honorer';
   const isGuru = role === 'Guru';
 
   const rateMengajar = settings.rateMengajar;
@@ -136,7 +137,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
   const rateRapat = settings.rateRapat;
 
   const summary = useMemo(() => {
-    const pokok = isTetap ? parseNumericInput(baseSalaryText) : 0;
+    const pokok = isBaseSalaryActive ? parseNumericInput(baseSalaryText) : 0;
     const tunjangan = parseNumericInput(allowanceText);
     const activeTeachingHours = teachingHours;
     const activeTeachingDays = teachingDays;
@@ -164,7 +165,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
       total,
     };
   }, [
-    isTetap,
+    isBaseSalaryActive,
     baseSalaryText,
     allowanceText,
     teachingHours,
@@ -522,10 +523,10 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
               <label className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-[#404752]">
-                    Gaji Pokok (Tetap)
+                    Gaji Pokok (Tetap & Honorer)
                   </span>
                   <span className="text-xs text-[#707783]">
-                    {isTetap ? 'Aktif' : 'Nonaktif'}
+                    {isBaseSalaryActive ? 'Aktif' : 'Nonaktif'}
                   </span>
                 </div>
                 <div className="relative flex items-center">
@@ -535,9 +536,9 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
                   <input
                     type="text"
                     inputMode="numeric"
-                    disabled={!isTetap}
-                    value={isTetap ? baseSalaryText : ''}
-                    placeholder={isTetap ? '0' : 'Hanya pegawai Tetap'}
+                    disabled={!isBaseSalaryActive}
+                    value={isBaseSalaryActive ? baseSalaryText : ''}
+                    placeholder={isBaseSalaryActive ? '0' : 'Tidak aktif untuk status Kontrak'}
                     onChange={(e) =>
                       handleCurrencyChange(e.target.value, setBaseSalaryText)
                     }
