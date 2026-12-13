@@ -18,6 +18,8 @@ create table if not exists public.meeting_participants (
   unique(meeting_id, employee_email)
 );
 create index if not exists meeting_sessions_started_at_idx on public.meeting_sessions(started_at desc);
+create unique index if not exists meeting_sessions_single_active_idx on public.meeting_sessions(status) where status='Berlangsung';
+update public.school_settings set rate_rapat=2500 where id='default';
 create index if not exists meeting_participants_email_idx on public.meeting_participants(employee_email, meeting_id);
 alter table public.meeting_sessions enable row level security;
 alter table public.meeting_participants enable row level security;
