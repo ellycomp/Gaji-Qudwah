@@ -143,7 +143,7 @@ export async function downloadPayslipPdf(
   doc.text('SEKOLAH ISLAM TERPADU', logoX + 12, logoY + 18, { align: 'center' });
   doc.setTextColor(244, 137, 45);
   doc.setFontSize(5.2);
-  doc.text('QU D WAH', logoX + 12, logoY + 20.3, { align: 'center' });
+  doc.text('QUDWAH', logoX + 12, logoY + 20.3, { align: 'center' });
 
   // School Name & Slip Title
   const schoolName = settings.schoolName || DEFAULT_SETTINGS.schoolName;
