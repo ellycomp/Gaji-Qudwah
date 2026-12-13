@@ -42,77 +42,49 @@ function drawSignatureBlock(
   doc.text('Bendahara Yayasan,', sigX, y + 5);
 
   if (qrDataUrl && verificationCode) {
-    // Electronic Signature Block: QR Code + Manual Signature + Unique System Code
+    // QR hanya memuat tautan verifikasi; informasi penanda tangan ditampilkan sebagai teks.
     try {
-      doc.addImage(qrDataUrl, 'PNG', sigX, y + 7.5, 22, 22);
+      doc.addImage(qrDataUrl, 'PNG', sigX, y + 8, 25, 25);
     } catch {
-      // Fallback if QR rendering fails
+      // Skip QR if rendering fails
     }
 
-    if (signatory.signatureUrl) {
-      try {
-        doc.addImage(signatory.signatureUrl, 'PNG', sigX + 24, y + 10, 32, 13);
-      } catch {
-        // Skip signature overlay if invalid
-      }
-    }
-
+    const infoX = sigX + 28;
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7);
+    doc.setFontSize(8);
     doc.setTextColor(0, 94, 164);
-    doc.text('TTE TERVERIFIKASI', sigX + 24, y + 25.5);
+    doc.text('TTE DIGITAL TERDAFTAR', infoX, y + 12);
+
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(6.8);
+    doc.setFontSize(7.5);
     doc.setTextColor(64, 71, 82);
-    doc.text(`Kode: ${verificationCode}`, sigX + 24, y + 29);
+    doc.text(`Kode: ${verificationCode}`, infoX, y + 17);
+    doc.text('Tanda tangan manual tercatat', infoX, y + 21.5);
     if (hasDriveLink) {
-      doc.text('Drive Slip Tertaut', sigX + 24, y + 32.2);
+      doc.text('Arsip Google Drive tertaut', infoX, y + 26);
     }
 
-    const nameY = y + 37;
+    const nameY = y + 39;
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10);
     doc.setTextColor(11, 28, 48);
     doc.text(signatory.name, sigX, nameY);
 
-    const nameWidth = doc.getTextWidth(signatory.name);
-    doc.setDrawColor(11, 28, 48);
-    doc.setLineWidth(0.3);
-    doc.line(sigX, nameY + 1.2, sigX + nameWidth, nameY + 1.2);
-    doc.setLineWidth(0.2);
-
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
     doc.setTextColor(64, 71, 82);
-    doc.text(`NIY. ${signatory.niy}`, sigX, nameY + 5.5);
+    doc.text(`NIY. ${signatory.niy}`, sigX, nameY + 5);
     return;
-  }
-
-  // Monthly recap signature (with manual signature image if uploaded)
-  if (signatory.signatureUrl) {
-    try {
-      doc.addImage(signatory.signatureUrl, 'PNG', sigX, y + 7, 36, 15);
-    } catch {
-      // Skip invalid image
-    }
   }
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
   doc.setTextColor(11, 28, 48);
-  const nameY = y + 26;
-  doc.text(signatory.name, sigX, nameY);
-
-  const nameWidth = doc.getTextWidth(signatory.name);
-  doc.setDrawColor(11, 28, 48);
-  doc.setLineWidth(0.3);
-  doc.line(sigX, nameY + 1.2, sigX + nameWidth, nameY + 1.2);
-  doc.setLineWidth(0.2);
-
+  doc.text(signatory.name, sigX, y + 26);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
   doc.setTextColor(64, 71, 82);
-  doc.text(`NIY. ${signatory.niy}`, sigX, nameY + 5.5);
+  doc.text(`NIY. ${signatory.niy}`, sigX, y + 31.5);
 }
 
 function fitText(doc: jsPDF, text: string, maxWidth: number): string {
