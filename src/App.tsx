@@ -625,10 +625,10 @@ function GajiKuApp() {
       <aside className="hidden md:flex md:w-64 lg:w-72 md:flex-col md:fixed md:inset-y-0 bg-white border-r border-[#CBD5E1] z-30">
         <div className="p-5 border-b border-[#E2E8F0] flex items-center gap-3">
           <img
-            src={SCHOOL_LOGO_DATA_URL}
+            src={settings.logoDataUrl || cachedSchoolLogo || SCHOOL_LOGO_DATA_URL}
             alt={settings.schoolName}
             referrerPolicy="no-referrer"
-            className="w-10 h-10 rounded-full object-contain bg-white p-0.5 border border-[#CBD5E1] shrink-0"
+            className="w-10 h-14 object-contain bg-transparent shrink-0"
           />
           <div className="min-w-0">
             <p className="text-xs text-[#404752] truncate">
@@ -681,7 +681,7 @@ function GajiKuApp() {
                 src={SCHOOL_LOGO_DATA_URL}
                 alt={settings.schoolName}
                 referrerPolicy="no-referrer"
-                className="w-9 h-9 rounded-full object-contain bg-white p-0.5 border border-[#CBD5E1] shrink-0 md:hidden"
+                className="w-9 h-12 object-contain bg-transparent shrink-0 md:hidden"
               />
               <div className="min-w-0">
                 <p className="text-xs text-[#404752] truncate">
