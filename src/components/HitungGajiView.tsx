@@ -804,6 +804,17 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
                 </span>
               </div>
 
+              {!isGuru && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#404752]">
+                    Honor Jam Kerja ({summary.workHours} jam × {formatRupiah(summary.workRate)})
+                  </span>
+                  <span className="font-semibold text-[#0B1C30] tabular-nums shrink-0 whitespace-nowrap">
+                    {formatRupiah(summary.honorJamKerja)}
+                  </span>
+                </div>
+              )}
+
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[#404752]">Gaji Pokok &amp; Tunjangan</span>
                 <span className="font-semibold text-[#0B1C30] tabular-nums shrink-0 whitespace-nowrap">
