@@ -521,6 +521,7 @@ export async function getSlipVerificationByCode(code: string): Promise<SlipVerif
     employeeName:row.employee_name, role:row.role, employmentStatus:row.employment_status,
     periodMonth:row.period_month, dateLabel:row.date_label, totalPay:Number(row.total_pay),
     status:row.status, schoolName:row.school_name,
+    logoDataUrl:row.logo_data_url ?? '',
     foundationTreasurerName:row.foundation_treasurer_name,
     foundationTreasurerNiy:row.foundation_treasurer_niy,
     driveLink:row.drive_link ?? '',
