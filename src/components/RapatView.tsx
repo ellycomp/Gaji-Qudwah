@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Clock3, Play, Square, Users } from 'lucide-react';
+import { Check, Clock3, Play, Square, Trash2, Users } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { formatRupiah } from '../types/payroll';
 
@@ -16,8 +16,8 @@ const formatDateTime = (value: string) => new Date(value).toLocaleString('id-ID'
 const billing = (minutes: number) => Math.round(minutes * RATE_PER_HOUR / 60);
 const elapsedMinutes = (start: string, end?: string | null) => Math.max(0, Math.ceil((new Date(end || Date.now()).getTime() - new Date(start).getTime()) / 60000));
 
-interface Props { userEmail: string; canManage: boolean; }
-export const RapatView: React.FC<Props> = ({ userEmail, canManage }) => {
+interface Props { userEmail: string; canManage: boolean; isAdmin: boolean; }
+export const RapatView: React.FC<Props> = ({ userEmail, canManage, isAdmin }) => {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
@@ -68,6 +68,18 @@ export const RapatView: React.FC<Props> = ({ userEmail, canManage }) => {
     setBusy(false);
   };
 
+  const deleteMeeting = async (meeting: Meeting) => {
+    if (!isAdmin || meeting.status !== 'Selesai') return;
+    const attendeeCount = meeting.meeting_participants?.length ?? 0;
+    const confirmed = window.confirm(`Hapus riwayat rapat \"${meeting.title}\" beserta ${attendeeCount} data peserta? Data billing rapat ini juga akan dikeluarkan dari perhitungan gaji. Tindakan ini tidak dapat dibatalkan.`);
+    if (!confirmed) return;
+    setBusy(true); setMessage('');
+    const { error } = await supabase.from('meeting_sessions').delete().eq('id', meeting.id).eq('status', 'Selesai');
+    if (error) setMessage('Gagal menghapus riwayat rapat: ' + error.message);
+    else { setMessage('Riwayat rapat berhasil dihapus.'); await load(); }
+    setBusy(false);
+  };
+
   const finishMeeting = async (meeting: Meeting) => {
     if (!canManage || meeting.status !== 'Berlangsung') return;
     if (!window.confirm('Akhiri rapat sekarang? Sistem akan mencatat waktu selesai dan menghitung honor peserta.')) return;
@@ -113,6 +125,7 @@ export const RapatView: React.FC<Props> = ({ userEmail, canManage }) => {
           <p className="text-sm">{minutes} menit · {attendees.length} peserta</p>
           <div className="text-sm font-semibold">Total billing: {formatRupiah(billing(minutes)*attendees.length)}</div>
           <div className="text-xs text-slate-600">{attendees.map(p=>p.employee_name+' ('+formatRupiah(billing(minutes))+')').join(' · ')}</div>
+          {isAdmin && <button type="button" disabled={busy} onClick={()=>void deleteMeeting(m)} className="self-end inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"><Trash2 className="w-4 h-4"/>{busy?'Memproses…':'Hapus Riwayat Rapat'}</button>}
         </article>;
       })}
       {!loading&&meetings.every(m=>m.status!=='Selesai')&&<p className="text-sm text-slate-500">Belum ada rapat yang selesai.</p>}
