@@ -16,6 +16,20 @@ interface Props { userEmail:string; userName:string; isAdmin:boolean; isVerifier
 export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerifier,employees}) => {
  const today = new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'});
  const [date,setDate]=useState(today);
+ const [dateEnd,setDateEnd]=useState(today);
+ const effectiveDates=useMemo(()=>{
+  if(!isAdmin) return [date];
+  if(!date||!dateEnd||dateEnd<date) return [];
+  const result:string[]=[];
+  const cursor=new Date(date+'T00:00:00Z');
+  const end=new Date(dateEnd+'T00:00:00Z');
+  while(cursor<=end && result.length<93){
+   const day=cursor.getUTCDay();
+   if(day>=1&&day<=5) result.push(cursor.toISOString().slice(0,10));
+   cursor.setUTCDate(cursor.getUTCDate()+1);
+  }
+  return result;
+ },[isAdmin,date,dateEnd]);
  const [type,setType]=useState<'jam_pelajaran'|'harian'>('jam_pelajaran');
  const [classGroup,setClassGroup]=useState(CLASSES[1]);
  const [lesson,setLesson]=useState('1');
@@ -44,17 +58,21 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
   const own = !isAdmin || !selectedPerson;
   const email=own?userEmail.toLowerCase():selectedEmail.toLowerCase();
   const name=own?userName:selectedPerson?.name??userName;
-  const item={
-   employee_email:email,employee_name:name,attendance_date:date,attendance_type:type,
+  if(!effectiveDates.length){setMessage('Tidak ada tanggal efektif Senin–Jumat pada rentang yang dipilih.');setBusy(false);return;}
+  if(isAdmin && dateEnd<date){setMessage('Tanggal akhir tidak boleh lebih awal dari tanggal mulai.');setBusy(false);return;}
+  if(isAdmin && (new Date(dateEnd+'T00:00:00Z').getTime()-new Date(date+'T00:00:00Z').getTime())/86400000>92){setMessage('Rentang tanggal maksimal 93 hari.');setBusy(false);return;}
+  const baseItem={
+   employee_email:email,employee_name:name,attendance_type:type,
    class_group:type==='jam_pelajaran'?classGroup:null,
    lesson_number:type==='jam_pelajaran'?Number(lesson):null,
    start_time:type==='jam_pelajaran'?LESSONS[Number(lesson)-1][0]:null,
    end_time:type==='jam_pelajaran'?LESSONS[Number(lesson)-1][1]:null,
    attendance_status:status,note:note.trim(),
   };
-  const {error}=await supabase.from('attendance_records').insert(item);
+  const items=effectiveDates.map(attendance_date=>({...baseItem,attendance_date}));
+  const {error}=await supabase.from('attendance_records').insert(items);
   if(error)setMessage('Gagal menyimpan absensi: '+error.message);
-  else {setMessage('Absensi berhasil dikirim untuk verifikasi.');setNote('');await load();}
+  else {setMessage(`Absensi berhasil dikirim untuk verifikasi pada ${effectiveDates.length} hari efektif.`);setNote('');await load();}
   setBusy(false);
  };
  const verify=async(id:string,approved:boolean)=>{
@@ -81,7 +99,7 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
   <section className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E2E8F0] shadow-sm flex flex-col gap-4">
    <h3 className="font-semibold flex items-center gap-2"><CalendarDays className="w-5 h-5 text-[#005EA4]"/> Isi Absensi</h3>
    {isAdmin && people.length>0 && <label className="text-sm flex flex-col gap-1">Nama pegawai<select value={selectedEmail} onChange={e=>setSelectedEmail(e.target.value)} className="min-h-11 border rounded-xl px-3">{people.map(p=><option key={p.email} value={p.email}>{p.name}</option>)}</select></label>}
-   <label className="text-sm flex flex-col gap-1">Tanggal<input type="date" value={date} onChange={e=>setDate(e.target.value)} className="min-h-11 border rounded-xl px-3"/></label>
+   {isAdmin ? <div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><label className="text-sm flex flex-col gap-1">Tanggal mulai<input type="date" value={date} onChange={e=>setDate(e.target.value)} className="min-h-11 border rounded-xl px-3"/></label><label className="text-sm flex flex-col gap-1">Tanggal akhir<input type="date" min={date} value={dateEnd} onChange={e=>setDateEnd(e.target.value)} className="min-h-11 border rounded-xl px-3"/></label><p className="sm:col-span-2 rounded-xl bg-blue-50 p-3 text-xs text-blue-800">Admin dapat mengisi beberapa hari sekaligus. Sistem otomatis hanya memilih Senin–Jumat dan melewati Sabtu–Minggu. {effectiveDates.length} hari efektif terpilih{effectiveDates.length>0?`: ${effectiveDates[0]} s.d. ${effectiveDates[effectiveDates.length-1]}`:'.'}</p></div> : <label className="text-sm flex flex-col gap-1">Tanggal<input type="date" value={date} onChange={e=>setDate(e.target.value)} className="min-h-11 border rounded-xl px-3"/></label>}
    <div className="grid grid-cols-2 gap-2">
     <button type="button" onClick={()=>setType('jam_pelajaran')} className={`rounded-xl p-3 border text-sm font-semibold ${type==='jam_pelajaran'?'bg-[#D3E4FF] border-[#005EA4]':'bg-white'}`}>Per Jam Pelajaran</button>
     <button type="button" onClick={()=>setType('harian')} className={`rounded-xl p-3 border text-sm font-semibold ${type==='harian'?'bg-[#D3E4FF] border-[#005EA4]':'bg-white'}`}>Per Hari Kerja</button>
