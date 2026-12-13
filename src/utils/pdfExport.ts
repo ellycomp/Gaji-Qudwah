@@ -95,7 +95,7 @@ function fitText(doc: jsPDF, text: string, maxWidth: number): string {
   return `${trimmed}...`;
 }
 
-async function loadSchoolLogoPng(): Promise<string> {
+async function loadSchoolLogoPng(logoDataUrl?: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.onload = () => {
@@ -112,7 +112,7 @@ async function loadSchoolLogoPng(): Promise<string> {
       }
     };
     image.onerror = () => reject(new Error('Lambang SIT Qudwah gagal dimuat'));
-    image.src = settings.logoDataUrl || SCHOOL_LOGO_DATA_URL;
+    image.src = logoDataUrl || SCHOOL_LOGO_DATA_URL;
   });
 }
 
@@ -139,7 +139,7 @@ export async function downloadPayslipPdf(
   doc.rect(0, 0, pageWidth, 6, 'F');
 
   // Gunakan lambang SIT Qudwah yang sama dengan website.
-  const schoolLogoPng = await loadSchoolLogoPng();
+  const schoolLogoPng = await loadSchoolLogoPng(settings.logoDataUrl);
   doc.addImage(schoolLogoPng, 'PNG', margin, y - 2, 22, 22);
 
   // Nama sekolah dan judul digeser ke kanan mengikuti posisi lambang.
