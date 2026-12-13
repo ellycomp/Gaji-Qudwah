@@ -155,8 +155,10 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
         setAttendanceMessage(`Gagal menyinkronkan absensi/rapat: ${attendanceResult.error?.message || meetingResult.error?.message}`);
       } else {
         const approved = attendanceResult.data ?? [];
-        const lessonSessions = new Set(approved.filter((row) => row.attendance_type === 'jam_pelajaran').map((row) => `${row.attendance_date}|${row.class_group ?? ''}|${row.lesson_number ?? ''}`));
-        const lessonCount = lessonSessions.size;
+        // Setiap catatan absensi jam pelajaran yang Hadir dan Disetujui dihitung satu jam.
+        // Jangan deduplikasi berdasarkan tanggal/kelas/nomor jam: catatan absensi sah
+        // yang berbeda tetap harus masuk ke honor mengajar.
+        const lessonCount = approved.filter((row) => row.attendance_type === 'jam_pelajaran').length;
         const dailyCount = new Set(approved.filter((row) => row.attendance_type === 'harian').map((row) => row.attendance_date)).size;
         const meetingMinutes = (meetingResult.data ?? []).reduce((sum, row: any) => {
           const session = Array.isArray(row.meeting_sessions) ? row.meeting_sessions[0] : row.meeting_sessions;
@@ -165,7 +167,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
         setTeachingHours(Math.min(BLUEPRINT_LIMITS.MAX_HOURS, lessonCount));
         setTeachingDays(Math.min(BLUEPRINT_LIMITS.MAX_HOURS, dailyCount));
         setMeetingHours(Math.min(BLUEPRINT_LIMITS.MAX_HOURS, meetingMinutes / 60));
-        setAttendanceMessage(`Tersinkron: ${lessonCount} jam pelajaran unik (duplikat pada tanggal/kelas/jam yang sama tidak dihitung ganda), ${dailyCount} hari hadir, dan ${meetingMinutes} menit rapat disetujui.`);
+        setAttendanceMessage(`Tersinkron: ${lessonCount} catatan jam pelajaran Hadir dan Disetujui, ${dailyCount} hari hadir, dan ${meetingMinutes} menit rapat disetujui.`);
       }
       setAttendanceLoading(false);
     };
