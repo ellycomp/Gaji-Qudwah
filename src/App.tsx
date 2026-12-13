@@ -618,7 +618,7 @@ function GajiKuApp() {
           </div>
         </header>
 
-        <div className="max-w-5xl mx-auto w-full px-4 pt-3 flex gap-2"><button onClick={() => setMemberShowAttendance(false)} className={\`rounded-xl px-4 py-2 text-sm font-semibold \${!memberShowAttendance?'bg-[#D3E4FF] text-[#001C38]':'bg-white border'}\`}>Riwayat Gaji</button><button onClick={() => setMemberShowAttendance(true)} className={\`rounded-xl px-4 py-2 text-sm font-semibold \${memberShowAttendance?'bg-[#D3E4FF] text-[#001C38]':'bg-white border'}\`}>Absensi</button></div>
+        <div className="max-w-5xl mx-auto w-full px-4 pt-3 flex gap-2"><button onClick={() => setMemberShowAttendance(false)} className={`rounded-xl px-4 py-2 text-sm font-semibold ${!memberShowAttendance?'bg-[#D3E4FF] text-[#001C38]':'bg-white border'}`}>Riwayat Gaji</button><button onClick={() => setMemberShowAttendance(true)} className={`rounded-xl px-4 py-2 text-sm font-semibold ${memberShowAttendance?'bg-[#D3E4FF] text-[#001C38]':'bg-white border'}`}>Absensi</button></div>
         <main className="flex-1 px-4 md:px-8 py-6">
           <div className="max-w-5xl mx-auto">
             {memberShowAttendance ? (
