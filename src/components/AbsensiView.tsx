@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, Check, ClipboardCheck, Send, X, Trash2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { EmployeeRecipient } from '../types/payroll';
+import { RapatView } from './RapatView';
 
 const LESSONS = [
   ['07.00','07.30'],['07.30','08.00'],['08.00','08.30'],['08.30','09.00'],
@@ -26,6 +27,7 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
  const [deletingId,setDeletingId]=useState<string|null>(null);
  const [message,setMessage]=useState('');
  const [filter,setFilter]=useState<'pending'|'all'>('pending');
+ const [attendancePage,setAttendancePage]=useState<'absensi'|'rapat'>('absensi');
  const people=useMemo(()=>employees.filter(e=>e.email).map(e=>({email:e.email!,name:e.fullName})),[employees]);
  const selectedPerson=people.find(p=>p.email.toLowerCase()===selectedEmail.toLowerCase());
  const load=async()=>{
@@ -70,6 +72,11 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
   setDeletingId(null);
  };
  return <div className="screen-enter flex flex-col gap-5">
+  {isVerifier && <div className="grid grid-cols-2 gap-2">
+   <button type="button" onClick={()=>setAttendancePage('absensi')} className={`rounded-xl px-4 py-3 text-sm font-semibold border ${attendancePage==='absensi'?'bg-[#D3E4FF] border-[#005EA4]':'bg-white'}`}>Absensi Guru/Karyawan</button>
+   <button type="button" onClick={()=>setAttendancePage('rapat')} className={`rounded-xl px-4 py-3 text-sm font-semibold border ${attendancePage==='rapat'?'bg-[#D3E4FF] border-[#005EA4]':'bg-white'}`}>Absensi Rapat</button>
+  </div>}
+  {isVerifier && attendancePage==='rapat' ? <RapatView userEmail={userEmail} canManage={isAdmin || isVerifier}/> : <>
   <div><h2 className="text-xl font-bold text-[#0B1C30]">Absensi Guru & Karyawan</h2><p className="text-sm text-[#64748B]">Hari kerja efektif Senin–Jumat · WIB</p></div>
   <section className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E2E8F0] shadow-sm flex flex-col gap-4">
    <h3 className="font-semibold flex items-center gap-2"><CalendarDays className="w-5 h-5 text-[#005EA4]"/> Isi Absensi</h3>
@@ -97,5 +104,6 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
     {isAdmin&&<button type="button" disabled={deletingId===r.id} onClick={()=>void deleteAttendance(r)} className="self-end inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"><Trash2 className="w-4 h-4"/>{deletingId===r.id?'Menghapus...':'Hapus Riwayat'}</button>}
    </article>)}</div>}
   </section>
+  </>}
  </div>;
 };
