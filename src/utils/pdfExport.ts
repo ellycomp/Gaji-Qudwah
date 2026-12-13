@@ -95,6 +95,27 @@ function fitText(doc: jsPDF, text: string, maxWidth: number): string {
   return `${trimmed}...`;
 }
 
+async function loadSchoolLogoPng(): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = image.naturalWidth || 800;
+        canvas.height = image.naturalHeight || 1140;
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('Canvas logo tidak tersedia');
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/png'));
+      } catch (error) {
+        reject(error);
+      }
+    };
+    image.onerror = () => reject(new Error('Lambang SIT Qudwah gagal dimuat'));
+    image.src = SCHOOL_LOGO_DATA_URL;
+  });
+}
+
 export async function downloadPayslipPdf(
   record: PayrollRecord,
   settings: SchoolSettings
@@ -117,35 +138,9 @@ export async function downloadPayslipPdf(
   doc.setFillColor(0, 94, 164);
   doc.rect(0, 0, pageWidth, 6, 'F');
 
-  // Lambang SIT Qudwah. Jika berkas gambar gagal dibaca, gunakan lambang vektor
-  // agar proses unduh PDF tetap berjalan dan area logo tidak kosong.
-  try {
-    doc.addImage(SCHOOL_LOGO_DATA_URL, 'PNG', margin, y - 2, 22, 22);
-  } catch {
-    const lx = margin;
-    const ly = y - 2;
-    doc.setFillColor(0, 157, 91);
-    doc.rect(lx + 3, ly + 7, 3, 14, 'F');
-    doc.rect(lx + 8, ly + 3, 3, 18, 'F');
-    doc.rect(lx + 13, ly + 1, 3, 20, 'F');
-    doc.rect(lx + 18, ly + 7, 3, 14, 'F');
-    doc.setDrawColor(244, 137, 45);
-    doc.setLineWidth(1.5);
-    doc.line(lx + 2, ly + 11, lx + 12, ly + 1);
-    doc.line(lx + 12, ly + 1, lx + 22, ly + 11);
-    doc.line(lx + 22, ly + 11, lx + 12, ly + 21);
-    doc.line(lx + 12, ly + 21, lx + 2, ly + 11);
-    doc.setFillColor(255, 255, 255);
-    doc.setDrawColor(0, 157, 91);
-    doc.roundedRect(lx + 1, ly + 16, 22, 5, 1, 1, 'FD');
-    doc.setTextColor(55, 55, 55);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(3);
-    doc.text('SEKOLAH ISLAM TERPADU', lx + 12, ly + 18, { align: 'center' });
-    doc.setTextColor(244, 137, 45);
-    doc.setFontSize(5);
-    doc.text('QUDWAH', lx + 12, ly + 20.3, { align: 'center' });
-  }
+  // Gunakan lambang SIT Qudwah yang sama dengan website.
+  const schoolLogoPng = await loadSchoolLogoPng();
+  doc.addImage(schoolLogoPng, 'PNG', margin, y - 2, 22, 22);
 
   // Nama sekolah dan judul digeser ke kanan mengikuti posisi lambang.
   const schoolName = settings.schoolName || DEFAULT_SETTINGS.schoolName;
