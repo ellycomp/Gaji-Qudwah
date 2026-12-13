@@ -126,21 +126,26 @@ export const RapatView: React.FC<Props> = ({ userEmail, canManage, isAdmin }) =>
   };
 
   const reviewBackfill = async (request: BackfillRequest, approved: boolean) => {
-    if (!isAdmin || request.status !== 'Menunggu Verifikasi') return;
+    if (!isAdmin || busy || request.status !== 'Menunggu Verifikasi') return;
     const action = approved ? 'menyetujui' : 'menolak';
     if (!window.confirm(`Anda akan ${action} pengajuan rapat "${request.title}" tanggal ${request.meeting_date}. ${approved ? 'Setelah disetujui, honor peserta otomatis masuk perhitungan gaji.' : 'Pengajuan yang ditolak tidak dihitung sebagai honor.'}`)) return;
-    setBusy(true); setMessage('');
-    const { error } = await supabase.from('meeting_backfill_requests').update({
-      status: approved ? 'Disetujui' : 'Ditolak',
-      reviewed_by_email: userEmail.toLowerCase(),
-      reviewed_at: new Date().toISOString()
-    }).eq('id', request.id).eq('status', 'Menunggu Verifikasi');
-    if (error) setMessage('Gagal memverifikasi pengajuan: ' + error.message);
-    else {
+    setBusy(true);
+    setMessage('');
+    try {
+      const { data, error } = await supabase.from('meeting_backfill_requests').update({
+        status: approved ? 'Disetujui' : 'Ditolak',
+        reviewed_by_email: userEmail.toLowerCase(),
+        reviewed_at: new Date().toISOString()
+      }).eq('id', request.id).eq('status', 'Menunggu Verifikasi').select('id,status').maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error('Data tidak berubah. Pastikan akun yang digunakan adalah Admin dan pengajuan masih menunggu verifikasi.');
       setMessage(approved ? 'Pengajuan disetujui. Data rapat dan honor peserta sudah masuk ke sistem.' : 'Pengajuan rapat susulan ditolak.');
       await load();
+    } catch (err) {
+      setMessage('Gagal memverifikasi pengajuan: ' + (err instanceof Error ? err.message : String(err)));
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   };
 
   const deleteMeeting = async (meeting: Meeting) => {
@@ -219,7 +224,7 @@ export const RapatView: React.FC<Props> = ({ userEmail, canManage, isAdmin }) =>
       <button type="button" disabled={busy} onClick={()=>void submitBackfill()} onTouchEnd={(event)=>{ event.stopPropagation(); }} className="relative z-40 pointer-events-auto touch-manipulation cursor-pointer min-h-14 w-full rounded-xl bg-[#005EA4] text-white font-semibold inline-flex items-center justify-center gap-2 shadow-md disabled:opacity-50"><Send className="w-4 h-4"/>{busy?'Mengirim pengajuan…':'Kirim Pengajuan Susulan'}</button>
     </section>}
 
-    <section className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E2E8F0] shadow-sm flex flex-col gap-3">
+    <section className="relative z-30 bg-white rounded-2xl p-4 sm:p-5 border border-[#E2E8F0] shadow-sm flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="font-semibold">Pengajuan Rapat Susulan</h3>
         <button type="button" onClick={()=>setRequestFilter(requestFilter==='Menunggu Verifikasi'?'Semua':'Menunggu Verifikasi')} className="rounded-lg border px-3 py-2 text-xs font-semibold">{requestFilter==='Menunggu Verifikasi'?'Lihat Semua':'Hanya Menunggu'}</button>
@@ -230,7 +235,7 @@ export const RapatView: React.FC<Props> = ({ userEmail, canManage, isAdmin }) =>
         <p className="text-xs text-slate-600">Pengaju: {r.created_by_email}</p><p className="text-sm">{r.reason}</p>
         <div className="text-xs text-slate-600">{(r.participants??[]).map(p=>p.employee_name).join(' · ')}</div>
         <div className="text-sm font-semibold">Honor per peserta: {formatRupiah(billing(Number(r.duration_minutes)||Math.round(Number(r.duration_hours)*60)))}</div>
-        {isAdmin&&r.status==='Menunggu Verifikasi'&&<div className="flex gap-2 pt-1"><button type="button" disabled={busy} onClick={()=>void reviewBackfill(r,true)} className="flex-1 min-h-10 rounded-lg bg-green-700 text-white text-xs font-semibold"><CheckCircle2 className="inline w-4 h-4 mr-1"/>Setujui</button><button type="button" disabled={busy} onClick={()=>void reviewBackfill(r,false)} className="flex-1 min-h-10 rounded-lg bg-red-600 text-white text-xs font-semibold"><XCircle className="inline w-4 h-4 mr-1"/>Tolak</button></div>}
+        {isAdmin&&r.status==='Menunggu Verifikasi'&&<div className="relative z-40 flex gap-2 pt-2"><button type="button" disabled={busy} onClick={()=>void reviewBackfill(r,true)} className="relative z-40 pointer-events-auto touch-manipulation cursor-pointer flex-1 min-h-12 rounded-xl bg-green-700 text-white text-sm font-bold shadow-md disabled:opacity-50"><CheckCircle2 className="inline w-4 h-4 mr-1"/>{busy?'Memproses…':'Setujui'}</button><button type="button" disabled={busy} onClick={()=>void reviewBackfill(r,false)} className="relative z-40 pointer-events-auto touch-manipulation cursor-pointer flex-1 min-h-12 rounded-xl bg-red-600 text-white text-sm font-bold shadow-md disabled:opacity-50"><XCircle className="inline w-4 h-4 mr-1"/>{busy?'Memproses…':'Tolak'}</button></div>}
       </article>)}
       {!loading&&(requestFilter==='Semua'?requests.length===0:requests.every(r=>r.status!=='Menunggu Verifikasi'))&&<p className="text-sm text-slate-500">Belum ada pengajuan rapat susulan.</p>}
     </section>
