@@ -113,6 +113,7 @@ export interface PayrollInputPayload {
   workHours?: number;
   workRate?: number;
   teachingRate: number;
+  teachingDailyRate?: number;
   meetingRate: number;
   overtimePay: number;
   activityPay: number;
@@ -138,6 +139,7 @@ function buildValidatedPayrollFields(
   const workHours = clampNumber(payload.workHours ?? 0, 0, BLUEPRINT_LIMITS.MAX_HOURS);
   const workRate = clampNumber(payload.workRate ?? 0, 0, BLUEPRINT_LIMITS.MAX_RATE);
   const teachingRate = clampNumber(payload.teachingRate, 0, BLUEPRINT_LIMITS.MAX_RATE);
+  const teachingDailyRate = clampNumber(payload.teachingDailyRate ?? 0, 0, BLUEPRINT_LIMITS.MAX_RATE);
   const meetingRate = clampNumber(payload.meetingRate, 0, BLUEPRINT_LIMITS.MAX_RATE);
   const overtimePay = clampNumber(payload.overtimePay, 0, BLUEPRINT_LIMITS.MAX_COMPONENT);
   const activityPay = clampNumber(payload.activityPay, 0, BLUEPRINT_LIMITS.MAX_COMPONENT);
@@ -145,7 +147,7 @@ function buildValidatedPayrollFields(
   const totalPay = clampNumber(
     baseSalary +
       allowance +
-      (teachingMode === 'harian' ? teachingDays : teachingHours) * teachingRate +
+      teachingHours * teachingRate + teachingDays * teachingDailyRate +
       meetingHours * meetingRate +
       workHours * workRate +
       overtimePay +
@@ -175,6 +177,7 @@ function buildValidatedPayrollFields(
     workHours,
     workRate,
     teachingRate,
+    teachingDailyRate,
     meetingRate,
     overtimePay,
     activityPay,
@@ -315,7 +318,7 @@ function mapPayrollRow(row: any): PayrollRecord {
     baseSalary: Number(row.base_salary), allowance: Number(row.allowance),
     teachingHours: Number(row.teaching_hours), teachingMode: row.teaching_mode === 'harian' ? 'harian' : 'jam_pelajaran', teachingDays: Number(row.teaching_days ?? 0), meetingHours: Number(row.meeting_hours),
     workHours: Number(row.work_hours ?? 0), workRate: Number(row.work_rate ?? 0),
-    teachingRate: Number(row.teaching_rate), meetingRate: Number(row.meeting_rate),
+    teachingRate: Number(row.teaching_rate), teachingDailyRate: Number(row.teaching_daily_rate ?? 0), meetingRate: Number(row.meeting_rate),
     overtimePay: Number(row.overtime_pay), activityPay: Number(row.activity_pay),
     totalPay: Number(row.total_pay), periodMonth: row.period_month,
     dateLabel: row.date_label, status: row.status,
@@ -402,7 +405,7 @@ function payrollToDb(v: ReturnType<typeof buildValidatedPayrollFields>, createdB
     employee_id: v.employeeId || null, recipient_email: v.recipientEmail || null,
     employee_name: v.employeeName, role: v.role, employment_status: v.employmentStatus,
     base_salary: v.baseSalary, allowance: v.allowance, teaching_hours: v.teachingHours, teaching_mode: v.teachingMode, teaching_days: v.teachingDays,
-    meeting_hours: v.meetingHours, work_hours: v.workHours, work_rate: v.workRate, teaching_rate: v.teachingRate, meeting_rate: v.meetingRate,
+    meeting_hours: v.meetingHours, work_hours: v.workHours, work_rate: v.workRate, teaching_rate: v.teachingRate, teaching_daily_rate: v.teachingDailyRate, meeting_rate: v.meetingRate,
     overtime_pay: v.overtimePay, activity_pay: v.activityPay, total_pay: v.totalPay,
     period_month: v.periodMonth, date_label: v.dateLabel, status: v.status,
     verification_code: v.verificationCode, drive_link: v.driveLink, created_by: createdBy,
