@@ -10,6 +10,7 @@ export interface SchoolSettings {
   foundationTreasurerName?: string;
   foundationTreasurerNiy?: string;
   treasurerSignatureUrl?: string;
+  logoDataUrl?: string;
   rateMengajar: number;
   rateHarian: number;
   rateRapat: number;
