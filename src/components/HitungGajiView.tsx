@@ -142,8 +142,8 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
       const endDate = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10);
       const startIso = `${startDate}T00:00:00+07:00`;
       const endIso = `${endDate}T00:00:00+07:00`;
-      // Ambil seluruh halaman data absensi agar tidak terpotong batas maksimum
-      // jumlah baris yang dikembalikan Supabase pada satu permintaan.
+      // Ambil seluruh riwayat absensi pegawai tanpa filter bulan.
+      // Seluruh catatan Hadir+Disetujui dimasukkan ke penghitungan slip bulan yang sedang dipilih.
       const fetchAllAttendance = async () => {
         const all: any[] = [];
         const pageSize = 500;
@@ -151,7 +151,6 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
           const { data, error } = await supabase.from('attendance_records')
             .select('id,attendance_date,attendance_type,attendance_status,verification_status')
             .ilike('employee_email', email)
-            .gte('attendance_date', startDate).lt('attendance_date', endDate)
             .order('attendance_date', { ascending: true })
             .order('created_at', { ascending: true })
             .range(from, from + pageSize - 1);
@@ -187,7 +186,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
         setTeachingHours(Math.min(BLUEPRINT_LIMITS.MAX_HOURS, lessonCount));
         setTeachingDays(Math.min(BLUEPRINT_LIMITS.MAX_HOURS, dailyCount));
         setMeetingHours(Math.min(BLUEPRINT_LIMITS.MAX_HOURS, meetingMinutes / 60));
-        setAttendanceMessage(`Tersinkron: ${lessonCount} jam pelajaran disetujui dari ${present.filter((row) => row.attendance_type === 'jam_pelajaran').length} catatan Hadir; ${pendingLessons} masih menunggu verifikasi dan belum masuk gaji. ${dailyCount} hari hadir disetujui; rapat ${meetingMinutes} menit.`);
+        setAttendanceMessage(`Tersinkron seluruh riwayat tanpa batas bulan: ${lessonCount} jam pelajaran disetujui dari ${present.filter((row) => row.attendance_type === 'jam_pelajaran').length} catatan Hadir; ${pendingLessons} masih menunggu verifikasi. ${dailyCount} hari hadir disetujui dari seluruh tanggal; rapat bulan berjalan ${meetingMinutes} menit. Semua absensi disetujui dimasukkan ke slip ${periodMonth}.`);
       }
       setAttendanceLoading(false);
     };
