@@ -27,7 +27,7 @@ export const RapatView: React.FC<Props> = ({ userEmail, canManage, isAdmin }) =>
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   // Admin dapat menghapus; operator TU Elisa hanya dapat mengelola rapat.
-  const canDeleteHistory = isAdmin || (canManage && userEmail.trim().toLowerCase() !== MEETING_TU_EMAIL);
+  const canDeleteHistory = isAdmin;
 
   const load = async () => {
     setLoading(true);
@@ -83,6 +83,22 @@ export const RapatView: React.FC<Props> = ({ userEmail, canManage, isAdmin }) =>
     setBusy(false);
   };
 
+  const deleteAllMeetingHistory = async () => {
+    if (!isAdmin) return;
+    const completed = meetings.filter(m => m.status === 'Selesai');
+    if (completed.length === 0) {
+      setMessage('Belum ada riwayat rapat yang dapat dihapus.');
+      return;
+    }
+    const confirmed = window.confirm('Hapus SEMUA riwayat rapat selesai (' + completed.length + ' rapat) beserta seluruh peserta? Data billing terkait juga akan dikeluarkan dari perhitungan gaji. Tindakan ini tidak dapat dibatalkan.');
+    if (!confirmed) return;
+    setBusy(true); setMessage('');
+    const { error } = await supabase.from('meeting_sessions').delete().eq('status', 'Selesai');
+    if (error) setMessage('Gagal menghapus seluruh riwayat rapat: ' + error.message);
+    else { setMessage('Seluruh riwayat rapat selesai berhasil dihapus.'); await load(); }
+    setBusy(false);
+  };
+
   const finishMeeting = async (meeting: Meeting) => {
     if (!canManage || meeting.status !== 'Berlangsung') return;
     if (!window.confirm('Akhiri rapat sekarang? Sistem akan mencatat waktu selesai dan menghitung honor peserta.')) return;
@@ -118,7 +134,10 @@ export const RapatView: React.FC<Props> = ({ userEmail, canManage, isAdmin }) =>
       {canManage && <button type="button" disabled={busy} onClick={()=>void finishMeeting(activeMeeting)} className="min-h-12 rounded-xl bg-[#BA1A1A] text-white font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"><Square className="w-4 h-4"/> Akhiri Rapat</button>}
     </section>}
     <section className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E2E8F0] shadow-sm flex flex-col gap-3">
-      <h3 className="font-semibold">Riwayat Rapat</h3>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 className="font-semibold">Riwayat Rapat</h3>
+        {isAdmin && <button type="button" disabled={busy || loading || meetings.every(m=>m.status!=='Selesai')} onClick={()=>void deleteAllMeetingHistory()} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-red-300 bg-red-600 px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-red-700 disabled:opacity-50"><Trash2 className="w-4 h-4"/>Hapus Semua Riwayat</button>}
+      </div>
       {loading ? <p className="text-sm text-slate-500">Memuat riwayat…</p> : meetings.filter(m=>m.status==='Selesai').map(m => {
         const minutes=Number(m.duration_minutes)||elapsedMinutes(m.started_at,m.ended_at);
         const attendees=m.meeting_participants??[];
