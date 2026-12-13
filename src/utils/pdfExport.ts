@@ -120,7 +120,7 @@ export async function downloadPayslipPdf(
 
   // Logo
   try {
-    doc.addImage(SCHOOL_LOGO_DATA_URL, 'PNG', margin, y - 2, 18, 18);
+    doc.addImage(SCHOOL_LOGO_DATA_URL, 'PNG', margin, y - 2, 20, 20);
   } catch {
     // Skip image if unavailable
   }
@@ -130,12 +130,12 @@ export async function downloadPayslipPdf(
   doc.setTextColor(11, 28, 48);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(15);
-  doc.text(schoolName, margin + 22, y + 5);
+  doc.text(schoolName, margin + 25, y + 5);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
   doc.setTextColor(64, 71, 82);
-  doc.text('SLIP PEMBAYARAN GAJI & HONORARIUM', margin + 22, y + 11);
+  doc.text('SLIP PEMBAYARAN GAJI & HONORARIUM', margin + 25, y + 11);
 
   // Status & Unique Code on right
   doc.setFont('helvetica', 'bold');
