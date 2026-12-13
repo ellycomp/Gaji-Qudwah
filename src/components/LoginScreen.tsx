@@ -1,9 +1,10 @@
-import React from 'react';
-import { Calculator, FileText, History, LogIn, ShieldCheck } from 'lucide-react';
+import React, { useState } from 'react';
+import { Calculator, FileText, History, LogIn, ShieldCheck, Mail, Lock } from 'lucide-react';
 import { SCHOOL_LOGO_DATA_URL } from '../assets/schoolLogo';
 
 interface LoginScreenProps {
   onSignIn: () => void;
+  onPasswordSignIn: (email: string, password: string) => void;
   isSigningIn: boolean;
   authError: string | null;
   logoDataUrl?: string;
@@ -11,10 +12,13 @@ interface LoginScreenProps {
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({
   onSignIn,
+  onPasswordSignIn,
   isSigningIn,
   authError,
   logoDataUrl,
 }) => {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   return (
     <div className="min-h-screen bg-[#F5F7FA] flex items-center justify-center p-4 md:p-8">
       <div className="w-full max-w-4xl bg-white rounded-3xl shadow-[0_4px_24px_rgba(11,28,48,0.08)] overflow-hidden grid grid-cols-1 md:grid-cols-12 items-stretch">
@@ -100,6 +104,36 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             <LogIn className="w-4 h-4 shrink-0" />
             <span>{isSigningIn ? 'Memverifikasi Akses...' : 'Masuk dengan Google'}</span>
           </button>
+          <div className="flex items-center gap-3 text-xs text-[#94A3B8]">
+            <div className="h-px flex-1 bg-[#E2E8F0]" />
+            <span>ATAU MASUK DENGAN EMAIL</span>
+            <div className="h-px flex-1 bg-[#E2E8F0]" />
+          </div>
+          <form
+            className="space-y-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              onPasswordSignIn(email.trim(), password);
+            }}
+          >
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-medium text-[#404752]">Email</span>
+              <span className="flex items-center gap-2 rounded-xl border border-[#CBD5E1] px-3">
+                <Mail className="h-4 w-4 text-[#64748B]" />
+                <input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="nama@email.com" className="min-h-[46px] w-full bg-transparent text-sm outline-none" />
+              </span>
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-medium text-[#404752]">Password</span>
+              <span className="flex items-center gap-2 rounded-xl border border-[#CBD5E1] px-3">
+                <Lock className="h-4 w-4 text-[#64748B]" />
+                <input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Masukkan password" className="min-h-[46px] w-full bg-transparent text-sm outline-none" />
+              </span>
+            </label>
+            <button type="submit" disabled={isSigningIn || !email.trim() || !password} className="w-full min-h-[46px] rounded-xl border border-[#005EA4] bg-white px-5 py-3 text-sm font-semibold text-[#005EA4] hover:bg-[#EFF6FF] disabled:opacity-60">
+              {isSigningIn ? 'Memverifikasi Akun...' : 'Masuk dengan Email & Password'}
+            </button>
+          </form>
 
           <div className="flex items-start gap-2.5 pt-2 text-xs text-[#707783]">
             <ShieldCheck className="w-4 h-4 text-[#006E1C] shrink-0 mt-0.5" />
