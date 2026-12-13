@@ -94,6 +94,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
   const [meetingHours, setMeetingHours] = useState(
     editingDraft?.meetingHours ?? 4
   );
+  const [workHours, setWorkHours] = useState(editingDraft?.workHours ?? 0);
   const [overtimeText, setOvertimeText] = useState(
     editingDraft ? formatNumberInput(editingDraft.overtimePay) : ''
   );
@@ -138,9 +139,12 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
     const activeTeachingHours = teachingHours;
     const honorMengajar = activeTeachingHours * rateMengajar;
     const honorRapat = meetingHours * rateRapat;
+    const activeEmployee = employees.find((e) => e.id === selectedEmployeeId) || employees.find((e) => e.fullName.trim().toLowerCase() === employeeName.trim().toLowerCase());
+    const workRate = role === 'Karyawan' ? (activeEmployee?.hourlyRate ?? editingDraft?.workRate ?? 0) : 0;
+    const honorJamKerja = workHours * workRate;
     const lembur = parseNumericInput(overtimeText);
     const kegiatan = parseNumericInput(activityText);
-    const total = pokok + tunjangan + honorMengajar + honorRapat + lembur + kegiatan;
+    const total = pokok + tunjangan + honorMengajar + honorRapat + honorJamKerja + lembur + kegiatan;
 
     return {
       pokok,
@@ -148,6 +152,9 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
       activeTeachingHours,
       honorMengajar,
       honorRapat,
+      workRate,
+      workHours,
+      honorJamKerja,
       lembur,
       kegiatan,
       total,
@@ -158,6 +165,12 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
     allowanceText,
     teachingHours,
     meetingHours,
+    workHours,
+    employees,
+    selectedEmployeeId,
+    employeeName,
+    role,
+    editingDraft?.workRate,
     overtimeText,
     activityText,
     rateMengajar,
@@ -229,6 +242,8 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
         allowance: summary.tunjangan,
         teachingHours: summary.activeTeachingHours,
         meetingHours,
+        workHours: role === 'Karyawan' ? workHours : 0,
+        workRate: role === 'Karyawan' ? (matchedEmp?.hourlyRate ?? editingDraft?.workRate ?? 0) : 0,
         teachingRate: rateMengajar,
         meetingRate: rateRapat,
         overtimePay: summary.lembur,
@@ -654,6 +669,19 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
                 </button>
               </div>
             </div>
+
+            {!isGuru && (
+              <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-white border border-[#CBD5E1]">
+                <div className="flex flex-col min-w-0">
+                  <span className="text-sm font-medium text-[#0B1C30]">Jumlah Jam Kerja Karyawan</span>
+                  <span className="text-xs text-[#404752] tabular-nums">Tarif {formatRupiah(employees.find((e) => e.id === selectedEmployeeId)?.hourlyRate ?? editingDraft?.workRate ?? 0)} / jam</span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button type="button" onClick={() => stepHours(setWorkHours, -1)} aria-label="Kurangi jam kerja" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#EFF4FF] text-[#005EA4]"><Minus className="w-4 h-4" /></button>
+                  <input type="number" min={0} max={BLUEPRINT_LIMITS.MAX_HOURS} value={workHours} onChange={(e) => setWorkHours(Math.max(0, Math.min(BLUEPRINT_LIMITS.MAX_HOURS, parseInt(e.target.value,10)||0)))} aria-label="Jumlah Jam Kerja Karyawan" className="w-12 text-center bg-transparent border-0 p-0 text-base font-semibold text-[#0B1C30] tabular-nums focus:ring-0 focus:outline-none" />
+                  <button type="button" onClick={() => stepHours(setWorkHours, 1)} aria-label="Tambah jam kerja" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#005EA4] text-white"><Plus className="w-4 h-4" /></button>
+                </div>
+              </div>
           </section>
 
           {/* Card 3: Honor Tambahan */}
