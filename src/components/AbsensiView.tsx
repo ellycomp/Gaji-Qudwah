@@ -46,6 +46,9 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
  const [rows,setRows]=useState<AttendanceRow[]>([]);
  const [busy,setBusy]=useState(false);
  const [deletingId,setDeletingId]=useState<string|null>(null);
+ const [historyEmployee,setHistoryEmployee]=useState('');
+ const [selectedHistoryIds,setSelectedHistoryIds]=useState<string[]>([]);
+ const [bulkDeleting,setBulkDeleting]=useState(false);
  const [message,setMessage]=useState('');
  const [filter,setFilter]=useState<'pending'|'all'>('pending');
  const [attendancePage,setAttendancePage]=useState<'absensi'|'rapat'>('absensi');
@@ -54,10 +57,12 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
  const load=async()=>{
   let q=supabase.from('attendance_records').select('*').order('attendance_date',{ascending:false}).order('created_at',{ascending:false});
   if(!isVerifier) q=q.eq('employee_email',userEmail.toLowerCase());
+  if(isVerifier && historyEmployee) q=q.eq('employee_email',historyEmployee);
   if(isVerifier && filter==='pending') q=q.eq('verification_status','Menunggu');
   const {data,error}=await q.limit(300);
   if(error){setMessage('Gagal memuat absensi: '+error.message);return;}
   setRows((data??[]) as AttendanceRow[]);
+  setSelectedHistoryIds([]);
  };
  useEffect(()=>{void load();},[userEmail,isVerifier,filter]);
  const submit=async()=>{
@@ -83,6 +88,16 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
  const verify=async(id:string,approved:boolean)=>{
   const {error}=await supabase.from('attendance_records').update({verification_status:approved?'Disetujui':'Ditolak',verifier_email:userEmail.toLowerCase(),verified_at:new Date().toISOString()}).eq('id',id);
   if(error)setMessage('Gagal memverifikasi: '+error.message);else {setMessage(approved?'Absensi disetujui.':'Absensi ditolak.');await load();}
+ };
+ const deleteSelectedAttendance=async()=>{
+  if(!isAdmin || selectedHistoryIds.length===0) return;
+  const count=selectedHistoryIds.length;
+  if(!window.confirm('Hapus '+count+' catatan riwayat absensi yang dipilih? Data yang dihapus tidak dapat dikembalikan.')) return;
+  setBulkDeleting(true);setMessage('');
+  const {error}=await supabase.from('attendance_records').delete().in('id',selectedHistoryIds);
+  if(error)setMessage('Gagal menghapus riwayat absensi: '+error.message);
+  else {setRows(current=>current.filter(item=>!selectedHistoryIds.includes(item.id)));setSelectedHistoryIds([]);setMessage(count+' catatan riwayat absensi berhasil dihapus.');}
+  setBulkDeleting(false);
  };
  const deleteAttendance=async(row:AttendanceRow)=>{
   if(!isAdmin) return;
@@ -119,9 +134,10 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
    {message&&<p role="status" className="text-sm text-[#005EA4]">{message}</p>}
   </section>
   <section className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E2E8F0] shadow-sm">
-   <div className="flex flex-wrap justify-between items-center gap-2 mb-3"><h3 className="font-semibold flex items-center gap-2"><ClipboardCheck className="w-5 h-5"/> {isVerifier?'Verifikasi Absensi':'Riwayat Absensi Saya'}</h3>{isVerifier&&<button onClick={()=>setFilter(filter==='pending'?'all':'pending')} className="text-xs rounded-lg border px-3 py-2">{filter==='pending'?'Lihat Semua':'Menunggu Verifikasi'}</button>}</div>
+   <div className="flex flex-wrap justify-between items-center gap-2 mb-3"><h3 className="font-semibold flex items-center gap-2"><ClipboardCheck className="w-5 h-5"/> {isAdmin?'Riwayat Absensi Guru & Karyawan':isVerifier?'Verifikasi Absensi':'Riwayat Absensi Saya'}</h3>{isVerifier&&<button onClick={()=>setFilter(filter==='pending'?'all':'pending')} className="text-xs rounded-lg border px-3 py-2">{filter==='pending'?'Lihat Semua':'Menunggu Verifikasi'}</button>}</div>
+   {isAdmin&&<div className="mb-3 flex flex-col gap-2"><label className="text-sm font-medium">Tampilkan riwayat per guru/karyawan<select value={historyEmployee} onChange={e=>setHistoryEmployee(e.target.value)} className="mt-1 min-h-11 w-full border rounded-xl px-3"><option value="">Semua guru dan karyawan</option>{people.map(p=><option key={p.email} value={p.email.toLowerCase()}>{p.name}</option>)}</select></label><div className="flex flex-wrap items-center gap-2"><button type="button" onClick={()=>setSelectedHistoryIds(rows.map(r=>r.id))} disabled={!rows.length} className="rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-50">Pilih Semua ({rows.length})</button><button type="button" onClick={()=>setSelectedHistoryIds([])} disabled={!selectedHistoryIds.length} className="rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-50">Batal Pilihan</button><span className="text-xs text-[#64748B]">{selectedHistoryIds.length} catatan dipilih</span><button type="button" onClick={()=>void deleteSelectedAttendance()} disabled={!selectedHistoryIds.length||bulkDeleting} className="ml-auto inline-flex items-center gap-1 rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"><Trash2 className="w-4 h-4"/>{bulkDeleting?'Menghapus...':'Hapus yang Dipilih'}</button></div></div>}
    {rows.length===0?<p className="text-sm text-[#64748B] py-5 text-center">Belum ada data absensi.</p>:<div className="flex flex-col gap-3">{rows.map(r=><article key={r.id} className="border rounded-xl p-3 flex flex-col gap-2">
-    <div className="flex justify-between gap-2"><div><p className="font-semibold text-sm">{r.employee_name}</p><p className="text-xs text-[#64748B]">{r.attendance_date} · {DAYS[new Date(r.attendance_date+'T12:00:00').getDay()]}</p></div><span className={`text-xs font-semibold rounded-full px-2 py-1 h-fit ${r.verification_status==='Disetujui'?'bg-green-100 text-green-800':r.verification_status==='Ditolak'?'bg-red-100 text-red-800':'bg-amber-100 text-amber-800'}`}>{r.verification_status}</span></div>
+    <div className="flex items-start gap-2"><div className="flex-1"><p className="font-semibold text-sm">{r.employee_name}</p><p className="text-xs text-[#64748B]">{r.attendance_date} · {DAYS[new Date(r.attendance_date+'T12:00:00').getDay()]}</p></div>{isAdmin&&<input aria-label={`Pilih absensi ${r.employee_name} tanggal ${r.attendance_date}`} type="checkbox" checked={selectedHistoryIds.includes(r.id)} onChange={e=>setSelectedHistoryIds(current=>e.target.checked?[...current,r.id]:current.filter(id=>id!==r.id))} className="mt-1 h-4 w-4"/>}<span className={`text-xs font-semibold rounded-full px-2 py-1 h-fit ${r.verification_status==='Disetujui'?'bg-green-100 text-green-800':r.verification_status==='Ditolak'?'bg-red-100 text-red-800':'bg-amber-100 text-amber-800'}`}>{r.verification_status}</span></div>
     <p className="text-sm">{r.attendance_type==='harian'?'Absensi harian':`${r.class_group} · Jam ${r.lesson_number} · ${r.start_time}–${r.end_time}`} · <b>{r.attendance_status}</b></p>{r.note&&<p className="text-xs text-[#64748B]">{r.note}</p>}
     {isVerifier&&r.verification_status==='Menunggu'&&<div className="flex gap-2"><button onClick={()=>void verify(r.id,true)} className="flex-1 rounded-lg bg-green-700 text-white py-2 text-xs font-semibold"><Check className="inline w-4 h-4 mr-1"/>Setujui</button><button onClick={()=>void verify(r.id,false)} className="flex-1 rounded-lg bg-red-600 text-white py-2 text-xs font-semibold"><X className="inline w-4 h-4 mr-1"/>Tolak</button></div>}
     {isAdmin&&<button type="button" disabled={deletingId===r.id} onClick={()=>void deleteAttendance(r)} className="self-end inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"><Trash2 className="w-4 h-4"/>{deletingId===r.id?'Menghapus...':'Hapus Riwayat'}</button>}
