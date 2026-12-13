@@ -98,6 +98,7 @@ export interface SlipVerification {
   totalPay: number;
   status: SlipStatus;
   schoolName: string;
+  logoDataUrl?: string;
   foundationTreasurerName: string;
   foundationTreasurerNiy: string;
   driveLink?: string;
