@@ -26,7 +26,7 @@ interface PengaturanViewProps {
   settings: SchoolSettings;
   admins: AdminUser[];
   userEmail?: string | null;
-  onSaveTariffs: (rateMengajar: number, rateRapat: number) => Promise<void>;
+  onSaveTariffs: (rateMengajar: number, rateHarian: number, rateRapat: number) => Promise<void>;
   onSaveSchoolProfile: (
     schoolName: string,
     treasurerName: string,
@@ -56,6 +56,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
   const [rateMengajarText, setRateMengajarText] = useState(
     formatNumberInput(settings.rateMengajar)
   );
+  const [rateHarianText, setRateHarianText] = useState(formatNumberInput(settings.rateHarian));
   const [rateRapatText, setRateRapatText] = useState(
     formatNumberInput(settings.rateRapat)
   );
@@ -81,6 +82,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
 
   useEffect(() => {
     setRateMengajarText(formatNumberInput(settings.rateMengajar));
+    setRateHarianText(formatNumberInput(settings.rateHarian));
     setRateRapatText(formatNumberInput(settings.rateRapat));
     setSchoolName(settings.schoolName);
     setTreasurerName(settings.treasurerName);
@@ -101,11 +103,12 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
         parseNumericInput(rateMengajarText),
         BLUEPRINT_LIMITS.MAX_RATE
       );
+      const h = Math.min(parseNumericInput(rateHarianText), BLUEPRINT_LIMITS.MAX_RATE);
       const r = Math.min(
         parseNumericInput(rateRapatText),
         BLUEPRINT_LIMITS.MAX_RATE
       );
-      await onSaveTariffs(m, r);
+      await onSaveTariffs(m, h, r);
       onNotify('Tarif honor berhasil diperbarui');
     } finally {
       setSavingTariff(false);
@@ -166,13 +169,13 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
             <div className="flex items-center gap-2.5">
               <SlidersHorizontal className="w-5 h-5 text-[#005EA4] shrink-0" />
               <h3 className="text-base font-semibold text-[#0B1C30]">
-                Tarif Honor per Jam
+                Tarif Honor Guru & Rapat
               </h3>
             </div>
 
             <label className="flex flex-col gap-1.5">
               <span className="text-xs font-medium text-[#404752]">
-                Tarif Honor Mengajar per Jam
+                Tarif Guru per Jam Pelajaran
               </span>
               <div className="relative flex items-center">
                 <span className="text-sm font-semibold text-[#707783] absolute left-3.5 pointer-events-none">
@@ -198,6 +201,15 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
               <span className="text-xs text-[#404752]">
                 Diterapkan otomatis untuk perhitungan Guru
               </span>
+            </label>
+
+            <label className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-[#404752]">Tarif Guru per Hari</span>
+              <div className="relative flex items-center">
+                <span className="text-sm font-semibold text-[#707783] absolute left-3.5 pointer-events-none">Rp</span>
+                <input type="text" inputMode="numeric" value={rateHarianText} onChange={(e) => setRateHarianText(formatNumberInput(Math.min(parseNumericInput(e.target.value), BLUEPRINT_LIMITS.MAX_RATE)))} className="w-full min-h-[48px] pl-10 pr-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0B1C30] tabular-nums focus:border-[#005EA4] focus:ring-1 focus:ring-[#005EA4] focus:outline-none" />
+              </div>
+              <span className="text-xs text-[#404752]">Digunakan jika metode pembayaran Guru dipilih per hari.</span>
             </label>
 
             <label className="flex flex-col gap-1.5">
