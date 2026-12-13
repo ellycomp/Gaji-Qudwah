@@ -142,7 +142,15 @@ export const RapatView: React.FC<Props> = ({ userEmail, canManage, isAdmin }) =>
       setMessage(approved ? 'Pengajuan disetujui. Data rapat dan honor peserta sudah masuk ke sistem.' : 'Pengajuan rapat susulan ditolak.');
       await load();
     } catch (err) {
-      setMessage('Gagal memverifikasi pengajuan: ' + (err instanceof Error ? err.message : String(err)));
+      const detail = err && typeof err === 'object'
+        ? [
+            (err as { message?: string }).message,
+            (err as { code?: string }).code ? 'Kode: ' + (err as { code?: string }).code : '',
+            (err as { details?: string }).details ? 'Detail: ' + (err as { details?: string }).details : '',
+            (err as { hint?: string }).hint ? 'Petunjuk: ' + (err as { hint?: string }).hint : ''
+          ].filter(Boolean).join(' · ')
+        : err instanceof Error ? err.message : String(err);
+      setMessage('Gagal memverifikasi pengajuan: ' + (detail || 'Terjadi kesalahan yang belum dapat diidentifikasi.'));
     } finally {
       setBusy(false);
     }
