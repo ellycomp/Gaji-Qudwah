@@ -418,13 +418,9 @@ export const HasilPerhitunganView: React.FC<HasilPerhitunganViewProps> = ({
               )}
 
               <div className="min-w-0 flex-1 flex flex-col gap-1.5">
-                {settings.treasurerSignatureUrl && (
-                  <img
-                    src={settings.treasurerSignatureUrl}
-                    alt="Tanda tangan manual bendahara"
-                    className="max-h-10 object-contain object-left"
-                  />
-                )}
+                <p className="text-[11px] text-[#006E1C] font-medium">
+                  Informasi tanda tangan manual terikat sebagai hash SHA-256 di dalam QR Code.
+                </p>
                 <div>
                   <p className="text-xs font-bold text-[#0B1C30] truncate">
                     {settings.foundationTreasurerName?.trim() ||
