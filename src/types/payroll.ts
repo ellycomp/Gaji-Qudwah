@@ -33,6 +33,7 @@ export interface PayrollRecord {
   teachingDays?: number;
   meetingHours: number;
   teachingRate: number;
+  teachingDailyRate?: number;
   meetingRate: number;
   workHours?: number;
   workRate?: number;
