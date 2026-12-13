@@ -188,8 +188,6 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
     setRole(nextRole);
     if (nextRole === 'Guru' && employmentStatus === 'Kontrak') {
       setEmploymentStatus('Honorer');
-    } else if (nextRole === 'Karyawan' && employmentStatus === 'Honorer') {
-      setEmploymentStatus('Kontrak');
     }
     if (!editingDraft && !selectedEmployeeId) {
       if (nextRole === 'Karyawan' && teachingHours === 12) {
