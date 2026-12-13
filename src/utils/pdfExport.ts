@@ -95,7 +95,7 @@ function fitText(doc: jsPDF, text: string, maxWidth: number): string {
   return `${trimmed}...`;
 }
 
-async function loadSchoolLogoPng(logoDataUrl?: string): Promise<string> {
+async function loadSchoolLogoPng(logoDataUrl?: string): Promise<{ dataUrl: string; aspectRatio: number }> {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.onload = () => {
@@ -106,7 +106,10 @@ async function loadSchoolLogoPng(logoDataUrl?: string): Promise<string> {
         const context = canvas.getContext('2d');
         if (!context) throw new Error('Canvas logo tidak tersedia');
         context.drawImage(image, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/png'));
+        resolve({
+          dataUrl: canvas.toDataURL('image/png'),
+          aspectRatio: canvas.width / canvas.height,
+        });
       } catch (error) {
         reject(error);
       }
@@ -139,8 +142,10 @@ export async function downloadPayslipPdf(
   doc.rect(0, 0, pageWidth, 6, 'F');
 
   // Gunakan lambang SIT Qudwah yang sama dengan website.
-  const schoolLogoPng = await loadSchoolLogoPng(settings.logoDataUrl);
-  doc.addImage(schoolLogoPng, 'PNG', margin, y - 2, 22, 22);
+  const schoolLogo = await loadSchoolLogoPng(settings.logoDataUrl);
+  const logoHeight = 22;
+  const logoWidth = logoHeight * schoolLogo.aspectRatio;
+  doc.addImage(schoolLogo.dataUrl, 'PNG', margin, y - 2, logoWidth, logoHeight);
 
   // Nama sekolah dan judul digeser ke kanan mengikuti posisi lambang.
   const schoolName = settings.schoolName || DEFAULT_SETTINGS.schoolName;
