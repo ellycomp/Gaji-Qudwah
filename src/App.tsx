@@ -430,6 +430,14 @@ function GajiKuApp() {
         )
       : await createEmployeeRecipient(user.id, user.email || '', payload);
 
+    // Perbarui tampilan lokal segera setelah Supabase mengonfirmasi penyimpanan.
+    setEmployees((current) => {
+      const withoutSaved = current.filter((item) => item.id !== saved.id);
+      return [...withoutSaved, saved].sort((a, b) =>
+        a.fullName.localeCompare(b.fullName, 'id')
+      );
+    });
+
     if (employeeModal.applyToCalculator && !employeeId) {
       setPreselectedEmployee(saved);
     }
@@ -745,6 +753,8 @@ function GajiKuApp() {
                 }
                 onDeleteEmployee={async (id, email) => {
                   await deleteEmployeeRecipient(id, email);
+                  // Hilangkan dari tampilan segera setelah penghapusan berhasil.
+                  setEmployees((current) => current.filter((item) => item.id !== id));
                   showToast('Penerima gaji dihapus dari daftar');
                 }}
                 onCalculateForEmployee={(emp) => {
