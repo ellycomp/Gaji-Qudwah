@@ -25,7 +25,8 @@ import {
   SchoolSettings,
   SlipStatus,
 } from '../types/payroll';
-import { PayrollInputPayload } from '../services/payrollService';
+import { PayrollInputPayload, normalizeEmail } from '../services/payrollService';
+import { supabase } from '../lib/supabase';
 
 interface HitungGajiViewProps {
   settings: SchoolSettings;
@@ -103,6 +104,8 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
     editingDraft ? formatNumberInput(editingDraft.activityPay) : ''
   );
 
+  const [attendanceLoading, setAttendanceLoading] = useState(false);
+  const [attendanceMessage, setAttendanceMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -118,6 +121,46 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
     setAllowanceText(formatNumberInput(preselectedEmployee.defaultAllowance));
     setTeachingHours(preselectedEmployee.role === 'Guru' ? 12 : 0);
   }, [preselectedEmployee, editingDraft]);
+
+  // Sinkronisasi otomatis: hanya absensi berstatus Hadir dan Disetujui
+  // pada periode yang dipilih yang masuk ke penghitungan gaji.
+  useEffect(() => {
+    const email = normalizeEmail(recipientEmail || employees.find((e) => e.id === selectedEmployeeId)?.email);
+    if (!email || !/^\\d{4}-\\d{2}$/.test(periodMonth)) {
+      setAttendanceMessage('Pilih pegawai yang memiliki email akun agar absensi dapat disinkronkan.');
+      return;
+    }
+    let active = true;
+    const loadAttendance = async () => {
+      setAttendanceLoading(true);
+      setAttendanceMessage('');
+      const startDate = `${periodMonth}-01`;
+      const [year, month] = periodMonth.split('-').map(Number);
+      const endDate = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10);
+      const { data, error } = await supabase
+        .from('attendance_records')
+        .select('attendance_date,attendance_type,attendance_status,verification_status')
+        .ilike('employee_email', email)
+        .gte('attendance_date', startDate)
+        .lt('attendance_date', endDate)
+        .eq('attendance_status', 'Hadir')
+        .eq('verification_status', 'Disetujui');
+      if (!active) return;
+      if (error) {
+        setAttendanceMessage(`Absensi belum dapat dibaca: ${error.message}`);
+      } else {
+        const approved = data ?? [];
+        const lessonCount = approved.filter((row) => row.attendance_type === 'jam_pelajaran').length;
+        const dailyCount = new Set(approved.filter((row) => row.attendance_type === 'harian').map((row) => row.attendance_date)).size;
+        setTeachingHours(Math.min(BLUEPRINT_LIMITS.MAX_HOURS, lessonCount));
+        setTeachingDays(Math.min(BLUEPRINT_LIMITS.MAX_HOURS, dailyCount));
+        setAttendanceMessage(`Tersinkron: ${lessonCount} jam pelajaran dan ${dailyCount} hari hadir yang telah disetujui.`);
+      }
+      setAttendanceLoading(false);
+    };
+    void loadAttendance();
+    return () => { active = false; };
+  }, [recipientEmail, selectedEmployeeId, periodMonth, employees]);
 
   const guruEmployees = useMemo(
     () => employees.filter((e) => e.role === 'Guru'),
@@ -577,26 +620,19 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
               Jam Kerja &amp; Rapat
             </h2>
 
-            {/* Jam pelajaran berlaku untuk Guru maupun Karyawan */}
-            <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-[#CBD5E1] bg-white">
-              <div className="flex flex-col min-w-0"><span className="text-sm font-medium text-[#0B1C30]">Jumlah Jam Pelajaran</span><span className="text-xs text-[#404752]">Tarif {formatRupiah(rateMengajar)} / jam</span></div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button type="button" onClick={() => stepHours(setTeachingHours, -1)} aria-label="Kurangi jam pelajaran" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#EFF4FF] text-[#005EA4]"><Minus className="w-4 h-4" /></button>
-                <input type="number" min={0} max={BLUEPRINT_LIMITS.MAX_HOURS} value={teachingHours} onChange={(e) => setTeachingHours(Math.max(0, Math.min(BLUEPRINT_LIMITS.MAX_HOURS, parseInt(e.target.value,10)||0)))} aria-label="Jumlah Jam Pelajaran" className="w-12 text-center bg-transparent border-0 p-0 text-base font-semibold text-[#0B1C30] tabular-nums focus:ring-0 focus:outline-none" />
-                <button type="button" onClick={() => stepHours(setTeachingHours, 1)} aria-label="Tambah jam pelajaran" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#005EA4] text-white"><Plus className="w-4 h-4" /></button>
-              </div>
+            {/* Jumlah jam pelajaran diambil langsung dari absensi yang disetujui */}
+            <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC]">
+              <div className="flex flex-col min-w-0"><span className="text-sm font-medium text-[#0B1C30]">Jam Pelajaran Disetujui</span><span className="text-xs text-[#404752]">Tarif {formatRupiah(rateMengajar)} / jam pelajaran · otomatis dari absensi</span></div>
+              <strong className="text-lg text-[#005EA4] tabular-nums">{teachingHours}</strong>
             </div>
+            {attendanceMessage && <p className="text-xs text-[#475569]" role="status">{attendanceLoading ? 'Menyinkronkan absensi…' : attendanceMessage}</p>}
 
             {isGuru ? (
               <>
                 <p className="text-xs text-[#404752]">Penggajian Guru dapat menggunakan komponen jam pelajaran dan hari mengajar sekaligus.</p>
-                <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-[#CBD5E1] bg-white">
-                  <div className="flex flex-col min-w-0"><span className="text-sm font-medium text-[#0B1C30]">Jumlah Hari Mengajar</span><span className="text-xs text-[#404752]">Tarif {formatRupiah(rateHarian)} / hari</span></div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button type="button" onClick={() => stepHours(setTeachingDays, -1)} aria-label="Kurangi hari mengajar" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#EFF4FF] text-[#005EA4]"><Minus className="w-4 h-4" /></button>
-                    <input type="number" min={0} max={BLUEPRINT_LIMITS.MAX_HOURS} value={teachingDays} onChange={(e) => setTeachingDays(Math.max(0, Math.min(BLUEPRINT_LIMITS.MAX_HOURS, parseInt(e.target.value,10)||0)))} aria-label="Jumlah Hari Mengajar" className="w-12 text-center bg-transparent border-0 p-0 text-base font-semibold text-[#0B1C30] tabular-nums focus:ring-0 focus:outline-none" />
-                    <button type="button" onClick={() => stepHours(setTeachingDays, 1)} aria-label="Tambah hari mengajar" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#005EA4] text-white"><Plus className="w-4 h-4" /></button>
-                  </div>
+                <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC]">
+                  <div className="flex flex-col min-w-0"><span className="text-sm font-medium text-[#0B1C30]">Hari Kerja Disetujui</span><span className="text-xs text-[#404752]">Tarif {formatRupiah(rateHarian)} / hari · otomatis dari absensi harian</span></div>
+                  <strong className="text-lg text-[#005EA4] tabular-nums">{teachingDays}</strong>
                 </div>
               </>
             ) : (
