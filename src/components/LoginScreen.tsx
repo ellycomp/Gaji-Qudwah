@@ -25,7 +25,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               src={logoDataUrl || SCHOOL_LOGO_DATA_URL}
               alt="Logo SIT Qudwah Sungai Rengit"
               referrerPolicy="no-referrer"
-              className="w-12 h-12 rounded-full object-contain bg-white p-1 shrink-0"
+              className="w-12 h-16 object-contain bg-transparent shrink-0"
             />
             <div className="min-w-0">
               <p className="text-xs text-white/80 truncate">
