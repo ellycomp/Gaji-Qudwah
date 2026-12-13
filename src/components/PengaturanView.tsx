@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Check,
   Edit3,
+  ImagePlus,
   LogOut,
   School,
   ShieldCheck,
@@ -32,7 +33,8 @@ interface PengaturanViewProps {
     treasurerName: string,
     foundationTreasurerName: string,
     foundationTreasurerNiy: string,
-    treasurerSignatureUrl: string
+    treasurerSignatureUrl: string,
+    logoDataUrl: string
   ) => Promise<void>;
   onAddAdmin: () => void;
   onEditAdmin: (admin: AdminUser) => void;
@@ -68,6 +70,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
   const [foundationTreasurerNiy, setFoundationTreasurerNiy] = useState(
     settings.foundationTreasurerNiy || DEFAULT_SETTINGS.foundationTreasurerNiy
   );
+  const [logoDataUrl, setLogoDataUrl] = useState(settings.logoDataUrl || '');
   const [treasurerSignatureUrl, setTreasurerSignatureUrl] = useState(
     settings.treasurerSignatureUrl || ''
   );
@@ -93,6 +96,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
       settings.foundationTreasurerNiy || DEFAULT_SETTINGS.foundationTreasurerNiy
     );
     setTreasurerSignatureUrl(settings.treasurerSignatureUrl || '');
+    setLogoDataUrl(settings.logoDataUrl || '');
   }, [settings]);
 
   const handleTariffSubmit = async (e: React.FormEvent) => {
@@ -124,7 +128,8 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
         treasurerName,
         foundationTreasurerName,
         foundationTreasurerNiy,
-        treasurerSignatureUrl
+        treasurerSignatureUrl,
+        logoDataUrl
       );
       onNotify('Data sekolah & tanda tangan QR berhasil disimpan');
     } finally {
@@ -381,7 +386,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
 
             <div className="flex items-center gap-3.5 p-3 rounded-xl bg-[#F5F7FA] border border-[#CBD5E1]">
               <img
-                src={SCHOOL_LOGO_DATA_URL}
+                src={logoDataUrl || SCHOOL_LOGO_DATA_URL}
                 alt="Logo SIT Qudwah Sungai Rengit"
                 referrerPolicy="no-referrer"
                 className="w-12 h-12 rounded-full object-contain bg-white p-1 border border-[#CBD5E1] shrink-0"
@@ -393,6 +398,32 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                 <p className="text-xs text-[#404752]">
                   Logo aktif untuk kop slip gaji PDF
                 </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[#CBD5E1] p-3.5 flex flex-col gap-3">
+              <div className="flex items-center gap-2">
+                <ImagePlus className="w-4 h-4 text-[#005EA4]" />
+                <span className="text-sm font-semibold text-[#0B1C30]">Unggah Lambang Sekolah</span>
+              </div>
+              <p className="text-xs text-[#64748B]">Unggah satu kali. Lambang yang sama akan digunakan pada login, menu aplikasi, dan seluruh PDF slip gaji. File PNG atau JPG, maksimal 2 MB.</p>
+              <div className="flex items-center gap-3">
+                <img src={logoDataUrl || SCHOOL_LOGO_DATA_URL} alt="Pratinjau lambang sekolah" className="w-16 h-16 rounded-xl border border-[#CBD5E1] bg-white object-contain p-1" />
+                <div className="flex flex-col gap-2">
+                  <label className="inline-flex cursor-pointer items-center justify-center rounded-lg bg-[#E8F1FB] px-3 py-2 text-xs font-semibold text-[#005EA4]">
+                    Pilih File Lambang
+                    <input type="file" accept="image/png,image/jpeg" className="hidden" onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      if (!file) return;
+                      if (file.size > 2 * 1024 * 1024) { onNotify('Ukuran lambang maksimal 2 MB.'); event.target.value = ''; return; }
+                      const reader = new FileReader();
+                      reader.onload = () => setLogoDataUrl(String(reader.result || ''));
+                      reader.onerror = () => onNotify('Gagal membaca file lambang.');
+                      reader.readAsDataURL(file);
+                    }} />
+                  </label>
+                  {logoDataUrl && <button type="button" onClick={() => setLogoDataUrl('')} className="text-left text-xs font-medium text-[#BA1A1A]">Gunakan lambang bawaan</button>}
+                </div>
               </div>
             </div>
 
