@@ -51,7 +51,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
       setPosition(editingEmployee.position ?? '');
       setBaseSalaryText(formatNumberInput(editingEmployee.defaultBaseSalary));
       setAllowanceText(formatNumberInput(editingEmployee.defaultAllowance));
-      setHourlyRateText(formatNumberInput(editingEmployee.hourlyRate));
+      setHourlyRateText(formatNumberInput(editingEmployee.hourlyRate ?? 0));
     } else {
       setRole(initialRole);
       setFullName('');
