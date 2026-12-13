@@ -126,7 +126,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
   // pada periode yang dipilih yang masuk ke penghitungan gaji.
   useEffect(() => {
     const email = normalizeEmail(recipientEmail || employees.find((e) => e.id === selectedEmployeeId)?.email);
-    if (!email || !/^\\d{4}-\\d{2}$/.test(periodMonth)) {
+    if (!email || !/^\d{4}-\d{2}$/.test(periodMonth)) {
       setTeachingHours(0);
       setTeachingDays(0);
       setAttendanceMessage('Pilih pegawai yang memiliki email akun agar absensi dapat disinkronkan.');
