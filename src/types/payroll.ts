@@ -31,6 +31,8 @@ export interface PayrollRecord {
   meetingHours: number;
   teachingRate: number;
   meetingRate: number;
+  workHours: number;
+  workRate: number;
   overtimePay: number;
   activityPay: number;
   totalPay: number;
@@ -53,6 +55,7 @@ export interface EmployeeRecipient {
   position?: string;
   defaultBaseSalary: number;
   defaultAllowance: number;
+  hourlyRate: number;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
