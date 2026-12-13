@@ -129,6 +129,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
     if (!email || !/^\d{4}-\d{2}$/.test(periodMonth)) {
       setTeachingHours(0);
       setTeachingDays(0);
+      setMeetingHours(0);
       setAttendanceMessage('Pilih pegawai yang memiliki email akun agar absensi dapat disinkronkan.');
       return;
     }
@@ -139,24 +140,31 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
       const startDate = `${periodMonth}-01`;
       const [year, month] = periodMonth.split('-').map(Number);
       const endDate = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10);
-      const { data, error } = await supabase
-        .from('attendance_records')
-        .select('attendance_date,attendance_type,attendance_status,verification_status')
-        .ilike('employee_email', email)
-        .gte('attendance_date', startDate)
-        .lt('attendance_date', endDate)
-        .eq('attendance_status', 'Hadir')
-        .eq('verification_status', 'Disetujui');
+      const startIso = `${startDate}T00:00:00+07:00`;
+      const endIso = `${endDate}T00:00:00+07:00`;
+      const [attendanceResult, meetingResult] = await Promise.all([
+        supabase.from('attendance_records').select('attendance_date,attendance_type,attendance_status,verification_status')
+          .ilike('employee_email', email).gte('attendance_date', startDate).lt('attendance_date', endDate)
+          .eq('attendance_status', 'Hadir').eq('verification_status', 'Disetujui'),
+        supabase.from('meeting_participants').select('employee_email,meeting_sessions!inner(started_at,duration_minutes,status)')
+          .ilike('employee_email', email).gte('meeting_sessions.started_at', startIso)
+          .lt('meeting_sessions.started_at', endIso).eq('meeting_sessions.status', 'Selesai')
+      ]);
       if (!active) return;
-      if (error) {
-        setAttendanceMessage(`Absensi belum dapat dibaca: ${error.message}`);
+      if (attendanceResult.error || meetingResult.error) {
+        setAttendanceMessage(`Gagal menyinkronkan absensi/rapat: ${attendanceResult.error?.message || meetingResult.error?.message}`);
       } else {
-        const approved = data ?? [];
+        const approved = attendanceResult.data ?? [];
         const lessonCount = approved.filter((row) => row.attendance_type === 'jam_pelajaran').length;
         const dailyCount = new Set(approved.filter((row) => row.attendance_type === 'harian').map((row) => row.attendance_date)).size;
+        const meetingMinutes = (meetingResult.data ?? []).reduce((sum, row: any) => {
+          const session = Array.isArray(row.meeting_sessions) ? row.meeting_sessions[0] : row.meeting_sessions;
+          return sum + (session?.status === 'Selesai' ? Number(session.duration_minutes || 0) : 0);
+        }, 0);
         setTeachingHours(Math.min(BLUEPRINT_LIMITS.MAX_HOURS, lessonCount));
         setTeachingDays(Math.min(BLUEPRINT_LIMITS.MAX_HOURS, dailyCount));
-        setAttendanceMessage(`Tersinkron: ${lessonCount} jam pelajaran dan ${dailyCount} hari hadir yang telah disetujui.`);
+        setMeetingHours(Math.min(BLUEPRINT_LIMITS.MAX_HOURS, meetingMinutes / 60));
+        setAttendanceMessage(`Tersinkron: ${lessonCount} jam pelajaran, ${dailyCount} hari hadir, dan ${meetingMinutes} menit rapat disetujui.`);
       }
       setAttendanceLoading(false);
     };
@@ -651,19 +659,13 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
               </div>
             )}
 
-            {/* Jam Rapat ditampilkan setelah komponen utama, sama seperti form Guru */}
-
-            {/* Jam Rapat selalu menjadi komponen terakhir */}
-            <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-white border border-[#CBD5E1]">
+            {/* Durasi rapat otomatis dari absensi rapat yang telah selesai */}
+            <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1]">
               <div className="flex flex-col min-w-0">
-                <span className="text-sm font-medium text-[#0B1C30] truncate">Jumlah Jam Rapat</span>
-                <span className="text-xs text-[#404752] tabular-nums">Tarif {formatRupiah(rateRapat)} / jam · Wajib</span>
+                <span className="text-sm font-medium text-[#0B1C30] truncate">Durasi Rapat Disetujui</span>
+                <span className="text-xs text-[#404752] tabular-nums">Billing ${formatRupiah(2500)} / jam · prorata per menit</span>
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button type="button" onClick={() => stepHours(setMeetingHours, -1)} aria-label="Kurangi jam rapat" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#EFF4FF] text-[#005EA4] hover:bg-[#D3E4FF] active:scale-95 transition-transform cursor-pointer"><Minus className="w-4 h-4" /></button>
-                <input type="number" inputMode="numeric" min={0} max={BLUEPRINT_LIMITS.MAX_HOURS} value={meetingHours} onChange={(e) => setMeetingHours(Math.max(0, Math.min(BLUEPRINT_LIMITS.MAX_HOURS, parseInt(e.target.value, 10) || 0)))} aria-label="Jumlah Jam Rapat" className="w-12 text-center bg-transparent border-0 p-0 text-base font-semibold text-[#0B1C30] tabular-nums focus:ring-0 focus:outline-none" />
-                <button type="button" onClick={() => stepHours(setMeetingHours, 1)} aria-label="Tambah jam rapat" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#005EA4] text-white hover:opacity-90 active:scale-95 transition-transform cursor-pointer"><Plus className="w-4 h-4" /></button>
-              </div>
+              <strong className="text-lg text-[#005EA4] tabular-nums">{(meetingHours * 60).toFixed(0)} menit</strong>
             </div>
 
           </section>
@@ -780,7 +782,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
 
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[#404752]">
-                  Honor Rapat ({meetingHours} jam × {formatRupiah(rateRapat)})
+                  Honor Rapat ({(meetingHours * 60).toFixed(0)} menit × {formatRupiah(rateRapat)} / 60)
                 </span>
                 <span className="font-semibold text-[#0B1C30] tabular-nums shrink-0 whitespace-nowrap">
                   {formatRupiah(summary.honorRapat)}
