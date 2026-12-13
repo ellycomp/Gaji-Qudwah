@@ -62,9 +62,9 @@ export const VerifySlipView: React.FC<VerifySlipViewProps> = ({
         <div className="bg-white rounded-2xl p-4 shadow-[0_2px_12px_rgba(11,28,48,0.06)] flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <img
-              src={SCHOOL_LOGO_DATA_URL}
+              src={record?.logoDataUrl || SCHOOL_LOGO_DATA_URL}
               alt="Logo SIT Qudwah Sungai Rengit"
-              className="w-10 h-10 rounded-full object-contain bg-white p-0.5 border border-[#CBD5E1] shrink-0"
+              className="w-12 h-12 object-contain bg-transparent shrink-0"
             />
             <div className="min-w-0">
               <p className="text-xs text-[#404752] truncate">
