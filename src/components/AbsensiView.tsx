@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Check, ClipboardCheck, Clock3, Send, X } from 'lucide-react';
+import { CalendarDays, Check, ClipboardCheck, Send, X, Trash2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { EmployeeRecipient } from '../types/payroll';
 
@@ -23,6 +23,7 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
  const [selectedEmail,setSelectedEmail]=useState(userEmail);
  const [rows,setRows]=useState<AttendanceRow[]>([]);
  const [busy,setBusy]=useState(false);
+ const [deletingId,setDeletingId]=useState<string|null>(null);
  const [message,setMessage]=useState('');
  const [filter,setFilter]=useState<'pending'|'all'>('pending');
  const people=useMemo(()=>employees.filter(e=>e.email).map(e=>({email:e.email!,name:e.fullName})),[employees]);
@@ -58,6 +59,16 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
   const {error}=await supabase.from('attendance_records').update({verification_status:approved?'Disetujui':'Ditolak',verifier_email:userEmail.toLowerCase(),verified_at:new Date().toISOString()}).eq('id',id);
   if(error)setMessage('Gagal memverifikasi: '+error.message);else {setMessage(approved?'Absensi disetujui.':'Absensi ditolak.');await load();}
  };
+ const deleteAttendance=async(row:AttendanceRow)=>{
+  if(!isAdmin) return;
+  const confirmed=window.confirm(`Hapus riwayat absensi ${row.employee_name} tanggal ${row.attendance_date}? Data yang dihapus tidak dapat dikembalikan.`);
+  if(!confirmed) return;
+  setDeletingId(row.id);setMessage('');
+  const {error}=await supabase.from('attendance_records').delete().eq('id',row.id);
+  if(error)setMessage('Gagal menghapus riwayat absensi: '+error.message);
+  else {setRows(current=>current.filter(item=>item.id!==row.id));setMessage('Riwayat absensi berhasil dihapus.');}
+  setDeletingId(null);
+ };
  return <div className="screen-enter flex flex-col gap-5">
   <div><h2 className="text-xl font-bold text-[#0B1C30]">Absensi Guru & Karyawan</h2><p className="text-sm text-[#64748B]">Hari kerja efektif Senin–Jumat · WIB</p></div>
   <section className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E2E8F0] shadow-sm flex flex-col gap-4">
@@ -75,7 +86,7 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
    <label className="text-sm flex flex-col gap-1">Kehadiran<select value={status} onChange={e=>setStatus(e.target.value)} className="min-h-11 border rounded-xl px-3"><option>Hadir</option><option>Izin</option><option>Sakit</option><option>Alpa</option></select></label>
    <label className="text-sm flex flex-col gap-1">Catatan (opsional)<textarea value={note} onChange={e=>setNote(e.target.value)} rows={2} className="border rounded-xl p-3" placeholder="Keterangan tambahan"/></label>
    <button disabled={busy} onClick={()=>void submit()} className="min-h-11 rounded-xl bg-[#005EA4] text-white font-semibold flex items-center justify-center gap-2 disabled:opacity-60"><Send className="w-4 h-4"/>{busy?'Menyimpan...':'Kirim Absensi'}</button>
-   {message&&<p className="text-sm text-[#005EA4]">{message}</p>}
+   {message&&<p role="status" className="text-sm text-[#005EA4]">{message}</p>}
   </section>
   <section className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E2E8F0] shadow-sm">
    <div className="flex flex-wrap justify-between items-center gap-2 mb-3"><h3 className="font-semibold flex items-center gap-2"><ClipboardCheck className="w-5 h-5"/> {isVerifier?'Verifikasi Absensi':'Riwayat Absensi Saya'}</h3>{isVerifier&&<button onClick={()=>setFilter(filter==='pending'?'all':'pending')} className="text-xs rounded-lg border px-3 py-2">{filter==='pending'?'Lihat Semua':'Menunggu Verifikasi'}</button>}</div>
@@ -83,6 +94,7 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
     <div className="flex justify-between gap-2"><div><p className="font-semibold text-sm">{r.employee_name}</p><p className="text-xs text-[#64748B]">{r.attendance_date} · {DAYS[new Date(r.attendance_date+'T12:00:00').getDay()]}</p></div><span className={`text-xs font-semibold rounded-full px-2 py-1 h-fit ${r.verification_status==='Disetujui'?'bg-green-100 text-green-800':r.verification_status==='Ditolak'?'bg-red-100 text-red-800':'bg-amber-100 text-amber-800'}`}>{r.verification_status}</span></div>
     <p className="text-sm">{r.attendance_type==='harian'?'Absensi harian':`${r.class_group} · Jam ${r.lesson_number} · ${r.start_time}–${r.end_time}`} · <b>{r.attendance_status}</b></p>{r.note&&<p className="text-xs text-[#64748B]">{r.note}</p>}
     {isVerifier&&r.verification_status==='Menunggu'&&<div className="flex gap-2"><button onClick={()=>void verify(r.id,true)} className="flex-1 rounded-lg bg-green-700 text-white py-2 text-xs font-semibold"><Check className="inline w-4 h-4 mr-1"/>Setujui</button><button onClick={()=>void verify(r.id,false)} className="flex-1 rounded-lg bg-red-600 text-white py-2 text-xs font-semibold"><X className="inline w-4 h-4 mr-1"/>Tolak</button></div>}
+    {isAdmin&&<button type="button" disabled={deletingId===r.id} onClick={()=>void deleteAttendance(r)} className="self-end inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"><Trash2 className="w-4 h-4"/>{deletingId===r.id?'Menghapus...':'Hapus Riwayat'}</button>}
    </article>)}</div>}
   </section>
  </div>;
