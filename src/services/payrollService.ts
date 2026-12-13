@@ -135,7 +135,7 @@ function buildValidatedPayrollFields(
   const teachingHours = clampNumber(payload.teachingHours, 0, BLUEPRINT_LIMITS.MAX_HOURS);
   const teachingMode = payload.teachingMode === 'harian' ? 'harian' : 'jam_pelajaran';
   const teachingDays = clampNumber(payload.teachingDays ?? 0, 0, BLUEPRINT_LIMITS.MAX_HOURS);
-  const meetingHours = clampNumber(payload.meetingHours, 0, BLUEPRINT_LIMITS.MAX_HOURS);
+  const meetingHours = Math.max(0, Math.min(BLUEPRINT_LIMITS.MAX_HOURS, Math.round((Number(payload.meetingHours) || 0) * 100) / 100));
   const workHours = clampNumber(payload.workHours ?? 0, 0, BLUEPRINT_LIMITS.MAX_HOURS);
   const workRate = clampNumber(payload.workRate ?? 0, 0, BLUEPRINT_LIMITS.MAX_RATE);
   const teachingRate = clampNumber(payload.teachingRate, 0, BLUEPRINT_LIMITS.MAX_RATE);
