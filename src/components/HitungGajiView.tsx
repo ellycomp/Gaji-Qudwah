@@ -615,6 +615,8 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
             )}
 
             {/* Jam Rapat ditampilkan setelah komponen utama, sama seperti form Guru */}
+
+            {/* Jam Rapat selalu menjadi komponen terakhir */}
             <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-white border border-[#CBD5E1]">
               <div className="flex flex-col min-w-0">
                 <span className="text-sm font-medium text-[#0B1C30] truncate">Jumlah Jam Rapat</span>
@@ -626,6 +628,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
                 <button type="button" onClick={() => stepHours(setMeetingHours, 1)} aria-label="Tambah jam rapat" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#005EA4] text-white hover:opacity-90 active:scale-95 transition-transform cursor-pointer"><Plus className="w-4 h-4" /></button>
               </div>
             </div>
+
           </section>
 
           {/* Card 3: Honor Tambahan */}
