@@ -118,24 +118,44 @@ export async function downloadPayslipPdf(
   doc.setFillColor(0, 94, 164);
   doc.rect(0, 0, pageWidth, 6, 'F');
 
-  // Logo
-  try {
-    doc.addImage(SCHOOL_LOGO_DATA_URL, 'PNG', margin, y - 2, 20, 20);
-  } catch {
-    // Skip image if unavailable
-  }
+  // Lambang SIT Qudwah (digambar vektor agar selalu tampil pada PDF).
+  const logoX = margin;
+  const logoY = y - 2;
+  doc.setDrawColor(0, 157, 91);
+  doc.setFillColor(0, 157, 91);
+  doc.rect(logoX + 3, logoY + 8, 2.2, 10, 'F');
+  doc.rect(logoX + 7, logoY + 4, 2.2, 14, 'F');
+  doc.rect(logoX + 11, logoY + 1, 2.2, 17, 'F');
+  doc.rect(logoX + 15, logoY + 4, 2.2, 14, 'F');
+  doc.rect(logoX + 19, logoY + 8, 2.2, 10, 'F');
+  doc.setDrawColor(244, 137, 45);
+  doc.setLineWidth(1.25);
+  doc.line(logoX + 2, logoY + 11, logoX + 12, logoY + 1);
+  doc.line(logoX + 12, logoY + 1, logoX + 22, logoY + 11);
+  doc.line(logoX + 22, logoY + 11, logoX + 12, logoY + 20);
+  doc.line(logoX + 12, logoY + 20, logoX + 2, logoY + 11);
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(0, 157, 91);
+  doc.roundedRect(logoX + 1, logoY + 16, 22, 5, 1, 1, 'FD');
+  doc.setTextColor(55, 55, 55);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(3.2);
+  doc.text('SEKOLAH ISLAM TERPADU', logoX + 12, logoY + 18, { align: 'center' });
+  doc.setTextColor(244, 137, 45);
+  doc.setFontSize(5.2);
+  doc.text('QU D WAH', logoX + 12, logoY + 20.3, { align: 'center' });
 
   // School Name & Slip Title
   const schoolName = settings.schoolName || DEFAULT_SETTINGS.schoolName;
   doc.setTextColor(11, 28, 48);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(15);
-  doc.text(schoolName, margin + 25, y + 5);
+  doc.text(schoolName, margin + 27, y + 5);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
   doc.setTextColor(64, 71, 82);
-  doc.text('SLIP PEMBAYARAN GAJI & HONORARIUM', margin + 25, y + 11);
+  doc.text('SLIP PEMBAYARAN GAJI & HONORARIUM', margin + 27, y + 11);
 
   // Status & Unique Code on right
   doc.setFont('helvetica', 'bold');
