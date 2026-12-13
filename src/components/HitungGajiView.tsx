@@ -663,7 +663,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
             <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1]">
               <div className="flex flex-col min-w-0">
                 <span className="text-sm font-medium text-[#0B1C30] truncate">Durasi Rapat Disetujui</span>
-                <span className="text-xs text-[#404752] tabular-nums">Billing ${formatRupiah(2500)} / jam · prorata per menit</span>
+                <span className="text-xs text-[#404752] tabular-nums">Billing Rp 2.500 / jam · prorata per menit</span>
               </div>
               <strong className="text-lg text-[#005EA4] tabular-nums">{(meetingHours * 60).toFixed(0)} menit</strong>
             </div>
