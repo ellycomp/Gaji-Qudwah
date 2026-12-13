@@ -196,19 +196,11 @@ export const VerifySlipView: React.FC<VerifySlipViewProps> = ({
                   Penanda Tangan Resmi (Bendahara Yayasan)
                 </p>
 
-                {record.treasurerSignatureUrl ? (
-                  <div className="py-2 px-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] inline-flex items-center justify-center w-fit">
-                    <img
-                      src={record.treasurerSignatureUrl}
-                      alt={`Tanda tangan ${record.foundationTreasurerName}`}
-                      className="max-h-20 object-contain"
-                    />
-                  </div>
-                ) : (
-                  <p className="text-xs italic text-[#707783]">
-                    Disahkan secara elektronik oleh sistem (tanpa gambar tanda tangan basah).
-                  </p>
-                )}
+                <p className="text-xs text-[#006E1C] bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg px-3 py-2">
+                  {record.treasurerSignatureUrl
+                    ? 'Data tanda tangan manual terdaftar. Sidik jari SHA-256 dicantumkan di dalam QR Code untuk pengaitan data.'
+                    : 'Tidak ada data tanda tangan manual yang terdaftar pada saat penerbitan slip.'}
+                </p>
 
                 <div>
                   <p className="text-sm font-bold text-[#0B1C30]">
