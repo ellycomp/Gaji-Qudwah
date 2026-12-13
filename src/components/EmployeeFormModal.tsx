@@ -36,6 +36,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
   const [position, setPosition] = useState('');
   const [baseSalaryText, setBaseSalaryText] = useState('');
   const [allowanceText, setAllowanceText] = useState('');
+  const [hourlyRateText, setHourlyRateText] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,6 +51,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
       setPosition(editingEmployee.position ?? '');
       setBaseSalaryText(formatNumberInput(editingEmployee.defaultBaseSalary));
       setAllowanceText(formatNumberInput(editingEmployee.defaultAllowance));
+      setHourlyRateText(formatNumberInput(editingEmployee.hourlyRate));
     } else {
       setRole(initialRole);
       setFullName('');
@@ -58,6 +60,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
       setPosition('');
       setBaseSalaryText(initialRole === 'Guru' ? '2.500.000' : '1.800.000');
       setAllowanceText(initialRole === 'Guru' ? '500.000' : '300.000');
+      setHourlyRateText('');
     }
   }, [isOpen, initialRole, editingEmployee]);
 
@@ -113,6 +116,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
           position: position.trim(),
           defaultBaseSalary: isTetap ? parseNumericInput(baseSalaryText) : 0,
           defaultAllowance: parseNumericInput(allowanceText),
+          hourlyRate: role === 'Karyawan' ? parseNumericInput(hourlyRateText) : 0,
         },
         editingEmployee?.id
       );
@@ -273,6 +277,19 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
               />
             </label>
           </div>
+
+          {!isGuru && (
+            <label className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-[#404752]">Tarif Karyawan per Jam Kerja</span>
+              <div className="relative flex items-center">
+                <span className="text-sm font-semibold text-[#707783] absolute left-3.5 pointer-events-none">Rp</span>
+                <input type="text" inputMode="numeric" value={hourlyRateText} placeholder="Contoh: 10.000"
+                  onChange={(e) => handleCurrencyChange(e.target.value, setHourlyRateText)}
+                  className="w-full min-h-[46px] pl-10 pr-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0B1C30] tabular-nums focus:border-[#005EA4] focus:ring-1 focus:ring-[#005EA4] focus:outline-none" />
+              </div>
+              <span className="text-[11px] text-[#707783]">Tarif ini khusus untuk karyawan ini dan digunakan otomatis saat menghitung gaji.</span>
+            </label>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <label className="flex flex-col gap-1.5">
