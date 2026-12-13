@@ -108,8 +108,8 @@ export interface PayrollInputPayload {
   allowance: number;
   teachingHours: number;
   meetingHours: number;
-  workHours: number;
-  workRate: number;
+  workHours?: number;
+  workRate?: number;
   teachingRate: number;
   meetingRate: number;
   overtimePay: number;
@@ -131,8 +131,8 @@ function buildValidatedPayrollFields(
   const allowance = clampNumber(payload.allowance, 0, BLUEPRINT_LIMITS.MAX_COMPONENT);
   const teachingHours = clampNumber(payload.teachingHours, 0, BLUEPRINT_LIMITS.MAX_HOURS);
   const meetingHours = clampNumber(payload.meetingHours, 0, BLUEPRINT_LIMITS.MAX_HOURS);
-  const workHours = clampNumber(payload.workHours, 0, BLUEPRINT_LIMITS.MAX_HOURS);
-  const workRate = clampNumber(payload.workRate, 0, BLUEPRINT_LIMITS.MAX_RATE);
+  const workHours = clampNumber(payload.workHours ?? 0, 0, BLUEPRINT_LIMITS.MAX_HOURS);
+  const workRate = clampNumber(payload.workRate ?? 0, 0, BLUEPRINT_LIMITS.MAX_RATE);
   const teachingRate = clampNumber(payload.teachingRate, 0, BLUEPRINT_LIMITS.MAX_RATE);
   const meetingRate = clampNumber(payload.meetingRate, 0, BLUEPRINT_LIMITS.MAX_RATE);
   const overtimePay = clampNumber(payload.overtimePay, 0, BLUEPRINT_LIMITS.MAX_COMPONENT);
@@ -533,7 +533,7 @@ export interface EmployeeInputPayload {
   position?: string;
   defaultBaseSalary: number;
   defaultAllowance: number;
-  hourlyRate: number;
+  hourlyRate?: number;
 }
 
 function buildValidatedEmployeeFields(ownerId: string, payload: EmployeeInputPayload) {
@@ -547,7 +547,7 @@ function buildValidatedEmployeeFields(ownerId: string, payload: EmployeeInputPay
     position: (payload.position ?? '').trim().slice(0, BLUEPRINT_LIMITS.POSITION_MAX),
     defaultBaseSalary: isTetap ? clampNumber(payload.defaultBaseSalary, 0, BLUEPRINT_LIMITS.MAX_COMPONENT) : 0,
     defaultAllowance: clampNumber(payload.defaultAllowance, 0, BLUEPRINT_LIMITS.MAX_COMPONENT),
-    hourlyRate: payload.role === 'Karyawan' ? clampNumber(payload.hourlyRate, 0, BLUEPRINT_LIMITS.MAX_RATE) : 0,
+    hourlyRate: payload.role === 'Karyawan' ? clampNumber(payload.hourlyRate ?? 0, 0, BLUEPRINT_LIMITS.MAX_RATE) : 0,
   };
 }
 
