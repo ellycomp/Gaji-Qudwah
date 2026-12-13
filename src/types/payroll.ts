@@ -11,6 +11,7 @@ export interface SchoolSettings {
   foundationTreasurerNiy?: string;
   treasurerSignatureUrl?: string;
   rateMengajar: number;
+  rateHarian: number;
   rateRapat: number;
   seededInitialData: boolean;
   createdAt?: unknown;
@@ -28,6 +29,8 @@ export interface PayrollRecord {
   baseSalary: number;
   allowance: number;
   teachingHours: number;
+  teachingMode?: 'jam_pelajaran' | 'harian';
+  teachingDays?: number;
   meetingHours: number;
   teachingRate: number;
   meetingRate: number;
@@ -132,6 +135,7 @@ export const DEFAULT_SETTINGS = {
   foundationTreasurerName: 'Umi Laila Sari, S.Sos.I.',
   foundationTreasurerNiy: '1984201700005',
   rateMengajar: 5000,
+  rateHarian: 0,
   rateRapat: 2500,
 };
 
