@@ -42,7 +42,7 @@ function drawSignatureBlock(
   doc.text('Bendahara Yayasan,', sigX, y + 5);
 
   if (qrDataUrl && verificationCode) {
-    // QR hanya memuat tautan verifikasi; informasi penanda tangan ditampilkan sebagai teks.
+    // Hanya QR dan metadata penanda tangan; gambar tanda tangan manual tidak dicetak.
     try {
       doc.addImage(qrDataUrl, 'PNG', sigX, y + 8, 25, 25);
     } catch {
@@ -59,21 +59,20 @@ function drawSignatureBlock(
     doc.setFontSize(7.5);
     doc.setTextColor(64, 71, 82);
     doc.text(`Kode: ${verificationCode}`, infoX, y + 17);
-    doc.text('Tanda tangan manual tercatat', infoX, y + 21.5);
+    doc.text('Hash tanda tangan tersimpan di QR', infoX, y + 21.5);
     if (hasDriveLink) {
       doc.text('Arsip Google Drive tertaut', infoX, y + 26);
     }
 
-    const nameY = y + 39;
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
+    doc.setFontSize(9);
     doc.setTextColor(11, 28, 48);
-    doc.text(signatory.name, sigX, nameY);
+    doc.text(signatory.name, sigX + 28, y + 39);
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9);
+    doc.setFontSize(8);
     doc.setTextColor(64, 71, 82);
-    doc.text(`NIY. ${signatory.niy}`, sigX, nameY + 5);
+    doc.text(`NIY. ${signatory.niy}`, sigX + 28, y + 44);
     return;
   }
 
@@ -118,44 +117,20 @@ export async function downloadPayslipPdf(
   doc.setFillColor(0, 94, 164);
   doc.rect(0, 0, pageWidth, 6, 'F');
 
-  // Lambang SIT Qudwah (digambar vektor agar selalu tampil pada PDF).
-  const logoX = margin;
-  const logoY = y - 2;
-  doc.setDrawColor(0, 157, 91);
-  doc.setFillColor(0, 157, 91);
-  doc.rect(logoX + 3, logoY + 8, 2.2, 10, 'F');
-  doc.rect(logoX + 7, logoY + 4, 2.2, 14, 'F');
-  doc.rect(logoX + 11, logoY + 1, 2.2, 17, 'F');
-  doc.rect(logoX + 15, logoY + 4, 2.2, 14, 'F');
-  doc.rect(logoX + 19, logoY + 8, 2.2, 10, 'F');
-  doc.setDrawColor(244, 137, 45);
-  doc.setLineWidth(1.25);
-  doc.line(logoX + 2, logoY + 11, logoX + 12, logoY + 1);
-  doc.line(logoX + 12, logoY + 1, logoX + 22, logoY + 11);
-  doc.line(logoX + 22, logoY + 11, logoX + 12, logoY + 20);
-  doc.line(logoX + 12, logoY + 20, logoX + 2, logoY + 11);
-  doc.setFillColor(255, 255, 255);
-  doc.setDrawColor(0, 157, 91);
-  doc.roundedRect(logoX + 1, logoY + 16, 22, 5, 1, 1, 'FD');
-  doc.setTextColor(55, 55, 55);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(3.2);
-  doc.text('SEKOLAH ISLAM TERPADU', logoX + 12, logoY + 18, { align: 'center' });
-  doc.setTextColor(244, 137, 45);
-  doc.setFontSize(5.2);
-  doc.text('QUDWAH', logoX + 12, logoY + 20.3, { align: 'center' });
+  // Lambang SIT Qudwah asli dari aset sekolah.
+  doc.addImage(SCHOOL_LOGO_DATA_URL, 'PNG', margin, y - 2, 22, 22);
 
-  // School Name & Slip Title
+  // Nama sekolah dan judul digeser ke kanan mengikuti posisi lambang.
   const schoolName = settings.schoolName || DEFAULT_SETTINGS.schoolName;
   doc.setTextColor(11, 28, 48);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(15);
-  doc.text(schoolName, margin + 27, y + 5);
+  doc.text(schoolName, margin + 28, y + 5);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
   doc.setTextColor(64, 71, 82);
-  doc.text('SLIP PEMBAYARAN GAJI & HONORARIUM', margin + 27, y + 11);
+  doc.text('SLIP PEMBAYARAN GAJI & HONORARIUM', margin + 28, y + 11);
 
   // Status & Unique Code on right
   doc.setFont('helvetica', 'bold');
@@ -293,7 +268,7 @@ export async function downloadPayslipPdf(
 
   y += 24;
 
-  // Left verification instructions box + Right Electronic Signature (QR + Manual Signature)
+  // Left verification instructions box + QR signature verification only
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(203, 213, 225);
   doc.roundedRect(margin, y, 88, 36, 2.5, 2.5, 'FD');
