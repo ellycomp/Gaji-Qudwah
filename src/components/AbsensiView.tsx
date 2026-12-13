@@ -9,6 +9,11 @@ const LESSONS = [
   ['09.30','10.00'],['10.00','10.30'],['10.30','11.00'],['11.30','12.00'],
   ['12.00','12.30'],['12.30','13.00'],
 ];
+// Jadwal khusus KB; jadwal kelas lain tetap menggunakan LESSONS.
+const KB_LESSONS = [
+  ['08.00','08.30'],['08.30','09.00'],['09.00','09.30'],
+  ['10.00','10.30'],['10.30','11.00'],
+];
 const CLASSES = ['KB','SD Kelas 1','SD Kelas 2','SD Kelas 3','SD Kelas 4','SD Kelas 5','SD Kelas 6'];
 const DAYS = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
 type AttendanceRow = {id:string; employee_email:string; employee_name:string; attendance_date:string; attendance_type:'jam_pelajaran'|'harian'; class_group:string|null; lesson_number:number|null; start_time:string|null; end_time:string|null; attendance_status:string; note:string; verification_status:string; verifier_email:string|null};
@@ -32,6 +37,7 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
  },[isAdmin,date,dateEnd]);
  const [type,setType]=useState<'jam_pelajaran'|'harian'>('jam_pelajaran');
  const [classGroup,setClassGroup]=useState(CLASSES[1]);
+ const lessonSchedule = classGroup === 'KB' ? KB_LESSONS : LESSONS;
  const [lesson,setLesson]=useState('1');
  const [status,setStatus]=useState('Hadir');
  const [note,setNote]=useState('');
@@ -65,8 +71,8 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
    employee_email:email,employee_name:name,attendance_type:type,
    class_group:type==='jam_pelajaran'?classGroup:null,
    lesson_number:type==='jam_pelajaran'?Number(lesson):null,
-   start_time:type==='jam_pelajaran'?LESSONS[Number(lesson)-1][0]:null,
-   end_time:type==='jam_pelajaran'?LESSONS[Number(lesson)-1][1]:null,
+   start_time:type==='jam_pelajaran'?lessonSchedule[Number(lesson)-1][0]:null,
+   end_time:type==='jam_pelajaran'?lessonSchedule[Number(lesson)-1][1]:null,
    attendance_status:status,note:note.trim(),
   };
   const items=effectiveDates.map(attendance_date=>({...baseItem,attendance_date}));
@@ -105,8 +111,8 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
     <button type="button" onClick={()=>setType('harian')} className={`rounded-xl p-3 border text-sm font-semibold ${type==='harian'?'bg-[#D3E4FF] border-[#005EA4]':'bg-white'}`}>Per Hari Kerja</button>
    </div>
    {type==='jam_pelajaran' && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-    <label className="text-sm flex flex-col gap-1">Kelas<select value={classGroup} onChange={e=>setClassGroup(e.target.value)} className="min-h-11 border rounded-xl px-3">{CLASSES.map(v=><option key={v}>{v}</option>)}</select></label>
-    <label className="text-sm flex flex-col gap-1">Jam pelajaran<select value={lesson} onChange={e=>setLesson(e.target.value)} className="min-h-11 border rounded-xl px-3">{LESSONS.map((v,i)=><option key={i} value={i+1}>Jam {i+1} · {v[0]}–{v[1]}</option>)}</select></label>
+    <label className="text-sm flex flex-col gap-1">Kelas<select value={classGroup} onChange={e=>{setClassGroup(e.target.value);setLesson('1');}} className="min-h-11 border rounded-xl px-3">{CLASSES.map(v=><option key={v}>{v}</option>)}</select></label>
+    <label className="text-sm flex flex-col gap-1">Jam pelajaran<select value={lesson} onChange={e=>setLesson(e.target.value)} className="min-h-11 border rounded-xl px-3">{lessonSchedule.map((v,i)=><option key={i} value={i+1}>Jam {i+1} · {v[0]}–{v[1]}</option>)}</select></label>
    </div>}
    <label className="text-sm flex flex-col gap-1">Kehadiran<select value={status} onChange={e=>setStatus(e.target.value)} className="min-h-11 border rounded-xl px-3"><option>Hadir</option><option>Izin</option><option>Sakit</option><option>Alpa</option></select></label>
    <label className="text-sm flex flex-col gap-1">Catatan (opsional)<textarea value={note} onChange={e=>setNote(e.target.value)} rows={2} className="border rounded-xl p-3" placeholder="Keterangan tambahan"/></label>
