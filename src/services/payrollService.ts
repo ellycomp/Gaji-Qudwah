@@ -128,9 +128,9 @@ function buildValidatedPayrollFields(
   payload: PayrollInputPayload,
   verificationCode: string
 ) {
-  const isTetap = payload.employmentStatus === 'Tetap';
+  const isBaseSalaryEligible = payload.employmentStatus === 'Tetap' || payload.employmentStatus === 'Honorer';
 
-  const baseSalary = isTetap ? clampNumber(payload.baseSalary, 0, BLUEPRINT_LIMITS.MAX_COMPONENT) : 0;
+  const baseSalary = isBaseSalaryEligible ? clampNumber(payload.baseSalary, 0, BLUEPRINT_LIMITS.MAX_COMPONENT) : 0;
   const allowance = clampNumber(payload.allowance, 0, BLUEPRINT_LIMITS.MAX_COMPONENT);
   const teachingHours = clampNumber(payload.teachingHours, 0, BLUEPRINT_LIMITS.MAX_HOURS);
   const teachingMode = payload.teachingMode === 'harian' ? 'harian' : 'jam_pelajaran';
@@ -575,7 +575,7 @@ export interface EmployeeInputPayload {
 }
 
 function buildValidatedEmployeeFields(ownerId: string, payload: EmployeeInputPayload) {
-  const isTetap = payload.employmentStatus === 'Tetap';
+  const isBaseSalaryEligible = payload.employmentStatus === 'Tetap' || payload.employmentStatus === 'Honorer';
   return {
     ownerId,
     fullName: sanitizeString(payload.fullName, BLUEPRINT_LIMITS.EMPLOYEE_NAME_MAX, 'Pegawai Sekolah'),
@@ -583,7 +583,7 @@ function buildValidatedEmployeeFields(ownerId: string, payload: EmployeeInputPay
     role: payload.role,
     employmentStatus: payload.employmentStatus,
     position: (payload.position ?? '').trim().slice(0, BLUEPRINT_LIMITS.POSITION_MAX),
-    defaultBaseSalary: isTetap ? clampNumber(payload.defaultBaseSalary, 0, BLUEPRINT_LIMITS.MAX_COMPONENT) : 0,
+    defaultBaseSalary: isBaseSalaryEligible ? clampNumber(payload.defaultBaseSalary, 0, BLUEPRINT_LIMITS.MAX_COMPONENT) : 0,
     defaultAllowance: clampNumber(payload.defaultAllowance, 0, BLUEPRINT_LIMITS.MAX_COMPONENT),
     hourlyRate: payload.role === 'Karyawan' ? clampNumber(payload.hourlyRate ?? 0, 0, BLUEPRINT_LIMITS.MAX_RATE) : 0,
   };
