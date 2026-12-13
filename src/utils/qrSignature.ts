@@ -12,15 +12,12 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 /**
- * Menghasilkan QR Code Tanda Tangan Elektronik (TTE) sebagai Data URL PNG.
- * QR mengarah ke halaman verifikasi resmi slip gaji (?verify=KODE_UNIK)
- * yang memuat tautan Google Drive slip & tanda tangan manual Bendahara Yayasan.
- * Jika tanda tangan manual tersedia, miniatur tanda tangan disematkan di area
- * tengah QR dengan koreksi galat level H (30%) agar tetap terbaca pemindai.
+ * Menghasilkan QR Code yang hanya berisi tautan verifikasi slip.
+ * Halaman verifikasi memuat informasi status tanda tangan manual yang terdaftar,
+ * tanpa menyematkan gambar tanda tangan ke dalam QR.
  */
 export async function generateElectronicSignatureQrDataUrl(params: {
   verificationCode: string;
-  manualSignatureUrl?: string;
 }): Promise<string> {
   const verifyUrl = buildSlipVerifyUrl(params.verificationCode);
   const size = 320;
@@ -37,43 +34,6 @@ export async function generateElectronicSignatureQrDataUrl(params: {
       light: '#FFFFFF',
     },
   });
-
-  if (params.manualSignatureUrl) {
-    try {
-      const sigImg = await loadImage(params.manualSignatureUrl);
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        // Occupy a compact <=18% center area safely inside level-H tolerance
-        const boxW = Math.round(size * 0.34);
-        const boxH = Math.round(size * 0.22);
-        const boxX = Math.round((size - boxW) / 2);
-        const boxY = Math.round((size - boxH) / 2);
-
-        ctx.fillStyle = '#FFFFFF';
-        ctx.beginPath();
-        ctx.roundRect(boxX, boxY, boxW, boxH, 8);
-        ctx.fill();
-
-        ctx.strokeStyle = '#005EA4';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.roundRect(boxX + 1, boxY + 1, boxW - 2, boxH - 2, 7);
-        ctx.stroke();
-
-        const pad = 6;
-        const availW = boxW - pad * 2;
-        const availH = boxH - pad * 2;
-        const ratio = Math.min(availW / sigImg.width, availH / sigImg.height);
-        const drawW = sigImg.width * ratio;
-        const drawH = sigImg.height * ratio;
-        const drawX = boxX + (boxW - drawW) / 2;
-        const drawY = boxY + (boxH - drawH) / 2;
-        ctx.drawImage(sigImg, drawX, drawY, drawW, drawH);
-      }
-    } catch {
-      // Keep clean QR code if signature image fails to load
-    }
-  }
 
   return canvas.toDataURL('image/png');
 }
