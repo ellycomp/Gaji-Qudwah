@@ -143,7 +143,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
       const startIso = `${startDate}T00:00:00+07:00`;
       const endIso = `${endDate}T00:00:00+07:00`;
       const [attendanceResult, meetingResult] = await Promise.all([
-        supabase.from('attendance_records').select('attendance_date,attendance_type,attendance_status,verification_status')
+        supabase.from('attendance_records').select('attendance_date,attendance_type,class_group,lesson_number,attendance_status,verification_status')
           .ilike('employee_email', email).gte('attendance_date', startDate).lt('attendance_date', endDate)
           .eq('attendance_status', 'Hadir').eq('verification_status', 'Disetujui'),
         supabase.from('meeting_participants').select('employee_email,meeting_sessions!inner(started_at,duration_minutes,status)')
@@ -155,7 +155,8 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
         setAttendanceMessage(`Gagal menyinkronkan absensi/rapat: ${attendanceResult.error?.message || meetingResult.error?.message}`);
       } else {
         const approved = attendanceResult.data ?? [];
-        const lessonCount = approved.filter((row) => row.attendance_type === 'jam_pelajaran').length;
+        const lessonSessions = new Set(approved.filter((row) => row.attendance_type === 'jam_pelajaran').map((row) => `${row.attendance_date}|${row.class_group ?? ''}|${row.lesson_number ?? ''}`));
+        const lessonCount = lessonSessions.size;
         const dailyCount = new Set(approved.filter((row) => row.attendance_type === 'harian').map((row) => row.attendance_date)).size;
         const meetingMinutes = (meetingResult.data ?? []).reduce((sum, row: any) => {
           const session = Array.isArray(row.meeting_sessions) ? row.meeting_sessions[0] : row.meeting_sessions;
@@ -164,7 +165,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
         setTeachingHours(Math.min(BLUEPRINT_LIMITS.MAX_HOURS, lessonCount));
         setTeachingDays(Math.min(BLUEPRINT_LIMITS.MAX_HOURS, dailyCount));
         setMeetingHours(Math.min(BLUEPRINT_LIMITS.MAX_HOURS, meetingMinutes / 60));
-        setAttendanceMessage(`Tersinkron: ${lessonCount} jam pelajaran, ${dailyCount} hari hadir, dan ${meetingMinutes} menit rapat disetujui.`);
+        setAttendanceMessage(`Tersinkron: ${lessonCount} jam pelajaran unik (duplikat pada tanggal/kelas/jam yang sama tidak dihitung ganda), ${dailyCount} hari hadir, dan ${meetingMinutes} menit rapat disetujui.`);
       }
       setAttendanceLoading(false);
     };
