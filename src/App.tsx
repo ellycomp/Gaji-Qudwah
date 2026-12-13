@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
-import { Calculator, History, Home, LogOut, Settings, Users } from 'lucide-react';
+import { Calculator, FileClock, History, Home, LogOut, Settings, Users } from 'lucide-react';
 import { SCHOOL_LOGO_DATA_URL } from './assets/schoolLogo';
 import { AdminFormModal } from './components/AdminFormModal';
 import { BerandaView } from './components/BerandaView';
 import { EmployeeFormModal } from './components/EmployeeFormModal';
+import { DraftGajiView } from './components/DraftGajiView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HasilPerhitunganView } from './components/HasilPerhitunganView';
 import { HitungGajiView } from './components/HitungGajiView';
@@ -53,7 +54,7 @@ import {
   StaffAccessRecord,
 } from './types/payroll';
 
-type ActiveTab = 'beranda' | 'hitung' | 'pegawai' | 'riwayat' | 'pengaturan';
+type ActiveTab = 'beranda' | 'hitung' | 'pegawai' | 'draft' | 'riwayat' | 'pengaturan';
 
 function readVerifyCodeFromUrl(): string | null {
   if (typeof window === 'undefined') return null;
@@ -603,6 +604,7 @@ function GajiKuApp() {
     { id: 'beranda', label: 'Beranda', icon: Home },
     { id: 'hitung', label: 'Hitung', icon: Calculator },
     { id: 'pegawai', label: 'Pegawai', icon: Users },
+    { id: 'draft', label: 'Draft Gaji', icon: FileClock },
     { id: 'riwayat', label: 'Riwayat', icon: History },
     { id: 'pengaturan', label: 'Pengaturan', icon: Settings },
   ];
@@ -778,6 +780,11 @@ function GajiKuApp() {
                       : 'Semua pegawai dari riwayat sudah terdaftar'
                   );
                 }}
+              />
+            ) : activeTab === 'draft' ? (
+              <DraftGajiView
+                records={records}
+                onSelectRecord={(rec) => setSelectedRecordId(rec.id)}
               />
             ) : activeTab === 'riwayat' ? (
               <RiwayatView
