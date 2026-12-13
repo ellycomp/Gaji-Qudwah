@@ -85,6 +85,7 @@ function GajiKuApp() {
     foundationTreasurerNiy: DEFAULT_SETTINGS.foundationTreasurerNiy,
     treasurerSignatureUrl: '',
     rateMengajar: DEFAULT_SETTINGS.rateMengajar,
+    rateHarian: DEFAULT_SETTINGS.rateHarian,
     rateRapat: DEFAULT_SETTINGS.rateRapat,
     seededInitialData: false,
   });
@@ -366,6 +367,8 @@ function GajiKuApp() {
         baseSalary: record.baseSalary,
         allowance: record.allowance,
         teachingHours: record.teachingHours,
+        teachingMode: record.teachingMode ?? 'jam_pelajaran',
+        teachingDays: record.teachingDays ?? 0,
         meetingHours: record.meetingHours,
         teachingRate: record.teachingRate,
         meetingRate: record.meetingRate,
@@ -787,8 +790,8 @@ function GajiKuApp() {
                 settings={settings}
                 admins={admins}
                 userEmail={user.email}
-                onSaveTariffs={async (m, r) => {
-                  await updateTariffSettings(m, r);
+                onSaveTariffs={async (m, h, r) => {
+                  await updateTariffSettings(m, h, r);
                 }}
                 onSaveSchoolProfile={async (
                   schoolName,
