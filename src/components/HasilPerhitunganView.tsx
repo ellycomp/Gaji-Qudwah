@@ -219,7 +219,9 @@ export const HasilPerhitunganView: React.FC<HasilPerhitunganViewProps> = ({
     setIsBusy(true);
     try {
       await onDeleteRecord(record.id, record.verificationCode);
-      onNotify('Catatan slip gaji dihapus');
+      onNotify('Catatan slip gaji berhasil dihapus');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Gagal menghapus slip gaji. Silakan coba lagi.');
     } finally {
       setIsBusy(false);
     }
