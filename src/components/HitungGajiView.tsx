@@ -91,7 +91,6 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
     editingDraft?.teachingHours ??
       (preselectedEmployee?.role === 'Karyawan' ? 0 : 12)
   );
-  const [teachingMode, setTeachingMode] = useState<'jam_pelajaran' | 'harian'>(editingDraft?.teachingMode ?? 'jam_pelajaran');
   const [teachingDays, setTeachingDays] = useState(editingDraft?.teachingDays ?? 0);
   const [meetingHours, setMeetingHours] = useState(
     editingDraft?.meetingHours ?? 4
@@ -169,7 +168,6 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
     baseSalaryText,
     allowanceText,
     teachingHours,
-    teachingMode,
     teachingDays,
     meetingHours,
     workHours,
