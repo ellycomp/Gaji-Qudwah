@@ -112,7 +112,7 @@ async function loadSchoolLogoPng(): Promise<string> {
       }
     };
     image.onerror = () => reject(new Error('Lambang SIT Qudwah gagal dimuat'));
-    image.src = SCHOOL_LOGO_DATA_URL;
+    image.src = settings.logoDataUrl || SCHOOL_LOGO_DATA_URL;
   });
 }
 
