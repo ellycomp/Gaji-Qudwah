@@ -91,6 +91,8 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
     editingDraft?.teachingHours ??
       (preselectedEmployee?.role === 'Karyawan' ? 0 : 12)
   );
+  const [teachingMode, setTeachingMode] = useState<'jam_pelajaran' | 'harian'>(editingDraft?.teachingMode ?? 'jam_pelajaran');
+  const [teachingDays, setTeachingDays] = useState(editingDraft?.teachingDays ?? 0);
   const [meetingHours, setMeetingHours] = useState(
     editingDraft?.meetingHours ?? 4
   );
@@ -131,13 +133,16 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
   const isGuru = role === 'Guru';
 
   const rateMengajar = settings.rateMengajar;
+  const rateHarian = settings.rateHarian;
   const rateRapat = settings.rateRapat;
 
   const summary = useMemo(() => {
     const pokok = isTetap ? parseNumericInput(baseSalaryText) : 0;
     const tunjangan = parseNumericInput(allowanceText);
-    const activeTeachingHours = teachingHours;
-    const honorMengajar = activeTeachingHours * rateMengajar;
+    const activeTeachingHours = teachingMode === 'harian' ? 0 : teachingHours;
+    const activeTeachingDays = teachingMode === 'harian' ? teachingDays : 0;
+    const activeTeachingRate = teachingMode === 'harian' ? rateHarian : rateMengajar;
+    const honorMengajar = (teachingMode === 'harian' ? activeTeachingDays : activeTeachingHours) * activeTeachingRate;
     const honorRapat = meetingHours * rateRapat;
     const activeEmployee = employees.find((e) => e.id === selectedEmployeeId) || employees.find((e) => e.fullName.trim().toLowerCase() === employeeName.trim().toLowerCase());
     const workRate = role === 'Karyawan' ? (activeEmployee?.hourlyRate ?? editingDraft?.workRate ?? 0) : 0;
@@ -150,6 +155,8 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
       pokok,
       tunjangan,
       activeTeachingHours,
+      activeTeachingDays,
+      activeTeachingRate,
       honorMengajar,
       honorRapat,
       workRate,
@@ -164,6 +171,8 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
     baseSalaryText,
     allowanceText,
     teachingHours,
+    teachingMode,
+    teachingDays,
     meetingHours,
     workHours,
     employees,
@@ -174,6 +183,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
     overtimeText,
     activityText,
     rateMengajar,
+    rateHarian,
     rateRapat,
   ]);
 
@@ -241,10 +251,12 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
         baseSalary: summary.pokok,
         allowance: summary.tunjangan,
         teachingHours: summary.activeTeachingHours,
+        teachingMode: isGuru ? teachingMode : 'jam_pelajaran',
+        teachingDays: isGuru ? summary.activeTeachingDays : 0,
         meetingHours,
         workHours: role === 'Karyawan' ? workHours : 0,
         workRate: role === 'Karyawan' ? (matchedEmp?.hourlyRate ?? editingDraft?.workRate ?? 0) : 0,
-        teachingRate: rateMengajar,
+        teachingRate: isGuru ? summary.activeTeachingRate : rateMengajar,
         meetingRate: rateRapat,
         overtimePay: summary.lembur,
         activityPay: summary.kegiatan,
@@ -569,8 +581,18 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
               Jam Kerja &amp; Rapat
             </h2>
 
+            {/* Metode pembayaran guru */}
+            {isGuru && (
+              <div className="flex flex-col gap-2 p-3.5 rounded-xl border border-[#CBD5E1] bg-white">
+                <span className="text-sm font-medium text-[#0B1C30]">Metode Honor Guru</span>
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" onClick={() => setTeachingMode('jam_pelajaran')} className={`min-h-[42px] rounded-lg text-xs font-semibold border ${teachingMode === 'jam_pelajaran' ? 'bg-[#D3E4FF] border-[#005EA4] text-[#001C38]' : 'bg-white border-[#CBD5E1] text-[#404752]'}`}>Per Jam Pelajaran</button>
+                  <button type="button" onClick={() => setTeachingMode('harian')} className={`min-h-[42px] rounded-lg text-xs font-semibold border ${teachingMode === 'harian' ? 'bg-[#D3E4FF] border-[#005EA4] text-[#001C38]' : 'bg-white border-[#CBD5E1] text-[#404752]'}`}>Per Hari</button>
+                </div>
+              </div>
+            )}
             {/* Stepper: Jam Mengajar */}
-            <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-[#CBD5E1] bg-white">
+            {(!isGuru || teachingMode === 'jam_pelajaran') && <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-[#CBD5E1] bg-white">
               <div className="flex flex-col min-w-0">
                 <span className="text-sm font-medium text-[#0B1C30] truncate">
                   Jumlah Jam Mengajar
@@ -618,7 +640,18 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
                   <Plus className="w-4 h-4" />
                 </button>
               </div>
-            </div>
+            </div>}
+
+            {isGuru && teachingMode === 'harian' && (
+              <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-[#CBD5E1] bg-white">
+                <div className="flex flex-col min-w-0"><span className="text-sm font-medium text-[#0B1C30]">Jumlah Hari Mengajar</span><span className="text-xs text-[#404752]">Tarif {formatRupiah(rateHarian)} / hari</span></div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button type="button" onClick={() => stepHours(setTeachingDays, -1)} aria-label="Kurangi hari mengajar" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#EFF4FF] text-[#005EA4]"><Minus className="w-4 h-4" /></button>
+                  <input type="number" min={0} max={BLUEPRINT_LIMITS.MAX_HOURS} value={teachingDays} onChange={(e) => setTeachingDays(Math.max(0, Math.min(BLUEPRINT_LIMITS.MAX_HOURS, parseInt(e.target.value,10)||0)))} aria-label="Jumlah Hari Mengajar" className="w-12 text-center bg-transparent border-0 p-0 text-base font-semibold text-[#0B1C30] tabular-nums focus:ring-0 focus:outline-none" />
+                  <button type="button" onClick={() => stepHours(setTeachingDays, 1)} aria-label="Tambah hari mengajar" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#005EA4] text-white"><Plus className="w-4 h-4" /></button>
+                </div>
+              </div>
+            )}
 
             {/* Stepper: Jam Rapat */}
             <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-white border border-[#CBD5E1]">
@@ -788,8 +821,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
             <div className="flex flex-col gap-2 text-sm pt-1">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[#404752]">
-                  Honor Mengajar ({summary.activeTeachingHours} jam ×{' '}
-                  {formatRupiah(rateMengajar)})
+                  Honor Mengajar ({teachingMode === 'harian' ? `${summary.activeTeachingDays} hari × ${formatRupiah(rateHarian)}` : `${summary.activeTeachingHours} jam × ${formatRupiah(rateMengajar)}`})
                 </span>
                 <span className="font-semibold text-[#0B1C30] tabular-nums shrink-0 whitespace-nowrap">
                   {formatRupiah(summary.honorMengajar)}
