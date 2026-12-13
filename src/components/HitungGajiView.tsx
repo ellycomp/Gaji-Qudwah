@@ -578,77 +578,29 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
               Jam Kerja &amp; Rapat
             </h2>
 
-            {/* Input ganda: jam pelajaran dan hari mengajar */}
-            {isGuru && <p className="text-xs text-[#404752]">Penggajian Guru dapat menggunakan kedua komponen sekaligus dalam satu bulan.</p>}
-            <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-[#CBD5E1] bg-white">
-              <div className="flex flex-col min-w-0"><span className="text-sm font-medium text-[#0B1C30]">Jumlah Jam Pelajaran</span><span className="text-xs text-[#404752]">Tarif {formatRupiah(rateMengajar)} / jam</span></div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button type="button" onClick={() => stepHours(setTeachingHours, -1)} aria-label="Kurangi jam pelajaran" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#EFF4FF] text-[#005EA4]"><Minus className="w-4 h-4" /></button>
-                <input type="number" min={0} max={BLUEPRINT_LIMITS.MAX_HOURS} value={teachingHours} onChange={(e) => setTeachingHours(Math.max(0, Math.min(BLUEPRINT_LIMITS.MAX_HOURS, parseInt(e.target.value,10)||0)))} aria-label="Jumlah Jam Pelajaran" className="w-12 text-center bg-transparent border-0 p-0 text-base font-semibold text-[#0B1C30] tabular-nums focus:ring-0 focus:outline-none" />
-                <button type="button" onClick={() => stepHours(setTeachingHours, 1)} aria-label="Tambah jam pelajaran" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#005EA4] text-white"><Plus className="w-4 h-4" /></button>
-              </div>
-            </div>
-            {isGuru && <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-[#CBD5E1] bg-white">
-              <div className="flex flex-col min-w-0"><span className="text-sm font-medium text-[#0B1C30]">Jumlah Hari Mengajar</span><span className="text-xs text-[#404752]">Tarif {formatRupiah(rateHarian)} / hari</span></div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button type="button" onClick={() => stepHours(setTeachingDays, -1)} aria-label="Kurangi hari mengajar" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#EFF4FF] text-[#005EA4]"><Minus className="w-4 h-4" /></button>
-                <input type="number" min={0} max={BLUEPRINT_LIMITS.MAX_HOURS} value={teachingDays} onChange={(e) => setTeachingDays(Math.max(0, Math.min(BLUEPRINT_LIMITS.MAX_HOURS, parseInt(e.target.value,10)||0)))} aria-label="Jumlah Hari Mengajar" className="w-12 text-center bg-transparent border-0 p-0 text-base font-semibold text-[#0B1C30] tabular-nums focus:ring-0 focus:outline-none" />
-                <button type="button" onClick={() => stepHours(setTeachingDays, 1)} aria-label="Tambah hari mengajar" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#005EA4] text-white"><Plus className="w-4 h-4" /></button>
-              </div>
-            </div>}
-
-            {/* Stepper: Jam Rapat */}
-            <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-white border border-[#CBD5E1]">
-              <div className="flex flex-col min-w-0">
-                <span className="text-sm font-medium text-[#0B1C30] truncate">
-                  Jumlah Jam Rapat
-                </span>
-                <span className="text-xs text-[#404752] tabular-nums">
-                  Tarif {formatRupiah(rateRapat)} / jam · Wajib
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => stepHours(setMeetingHours, -1)}
-                  aria-label="Kurangi jam rapat"
-                  className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#EFF4FF] text-[#005EA4] hover:bg-[#D3E4FF] active:scale-95 transition-transform cursor-pointer"
-                >
-                  <Minus className="w-4 h-4" />
-                </button>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={BLUEPRINT_LIMITS.MAX_HOURS}
-                  value={meetingHours}
-                  onChange={(e) =>
-                    setMeetingHours(
-                      Math.max(
-                        0,
-                        Math.min(
-                          BLUEPRINT_LIMITS.MAX_HOURS,
-                          parseInt(e.target.value, 10) || 0
-                        )
-                      )
-                    )
-                  }
-                  aria-label="Jumlah Jam Rapat"
-                  className="w-12 text-center bg-transparent border-0 p-0 text-base font-semibold text-[#0B1C30] tabular-nums focus:ring-0 focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => stepHours(setMeetingHours, 1)}
-                  aria-label="Tambah jam rapat"
-                  className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#005EA4] text-white hover:opacity-90 active:scale-95 transition-transform cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            {!isGuru && (
-              <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-white border border-[#CBD5E1]">
+            {/* Susunan komponen mengikuti alur penggajian Guru */}
+            {isGuru ? (
+              <>
+                <p className="text-xs text-[#404752]">Penggajian Guru dapat menggunakan kedua komponen sekaligus dalam satu bulan.</p>
+                <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-[#CBD5E1] bg-white">
+                  <div className="flex flex-col min-w-0"><span className="text-sm font-medium text-[#0B1C30]">Jumlah Jam Pelajaran</span><span className="text-xs text-[#404752]">Tarif {formatRupiah(rateMengajar)} / jam</span></div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button type="button" onClick={() => stepHours(setTeachingHours, -1)} aria-label="Kurangi jam pelajaran" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#EFF4FF] text-[#005EA4]"><Minus className="w-4 h-4" /></button>
+                    <input type="number" min={0} max={BLUEPRINT_LIMITS.MAX_HOURS} value={teachingHours} onChange={(e) => setTeachingHours(Math.max(0, Math.min(BLUEPRINT_LIMITS.MAX_HOURS, parseInt(e.target.value,10)||0)))} aria-label="Jumlah Jam Pelajaran" className="w-12 text-center bg-transparent border-0 p-0 text-base font-semibold text-[#0B1C30] tabular-nums focus:ring-0 focus:outline-none" />
+                    <button type="button" onClick={() => stepHours(setTeachingHours, 1)} aria-label="Tambah jam pelajaran" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#005EA4] text-white"><Plus className="w-4 h-4" /></button>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-[#CBD5E1] bg-white">
+                  <div className="flex flex-col min-w-0"><span className="text-sm font-medium text-[#0B1C30]">Jumlah Hari Mengajar</span><span className="text-xs text-[#404752]">Tarif {formatRupiah(rateHarian)} / hari</span></div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button type="button" onClick={() => stepHours(setTeachingDays, -1)} aria-label="Kurangi hari mengajar" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#EFF4FF] text-[#005EA4]"><Minus className="w-4 h-4" /></button>
+                    <input type="number" min={0} max={BLUEPRINT_LIMITS.MAX_HOURS} value={teachingDays} onChange={(e) => setTeachingDays(Math.max(0, Math.min(BLUEPRINT_LIMITS.MAX_HOURS, parseInt(e.target.value,10)||0)))} aria-label="Jumlah Hari Mengajar" className="w-12 text-center bg-transparent border-0 p-0 text-base font-semibold text-[#0B1C30] tabular-nums focus:ring-0 focus:outline-none" />
+                    <button type="button" onClick={() => stepHours(setTeachingDays, 1)} aria-label="Tambah hari mengajar" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#005EA4] text-white"><Plus className="w-4 h-4" /></button>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-[#CBD5E1] bg-white">
                 <div className="flex flex-col min-w-0">
                   <span className="text-sm font-medium text-[#0B1C30]">Jumlah Jam Kerja Karyawan</span>
                   <span className="text-xs text-[#404752] tabular-nums">Tarif {formatRupiah(employees.find((e) => e.id === selectedEmployeeId)?.hourlyRate ?? editingDraft?.workRate ?? 0)} / jam</span>
@@ -660,6 +612,19 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
                 </div>
               </div>
             )}
+
+            {/* Jam Rapat ditampilkan setelah komponen utama, sama seperti form Guru */}
+            <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-white border border-[#CBD5E1]">
+              <div className="flex flex-col min-w-0">
+                <span className="text-sm font-medium text-[#0B1C30] truncate">Jumlah Jam Rapat</span>
+                <span className="text-xs text-[#404752] tabular-nums">Tarif {formatRupiah(rateRapat)} / jam · Wajib</span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button type="button" onClick={() => stepHours(setMeetingHours, -1)} aria-label="Kurangi jam rapat" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#EFF4FF] text-[#005EA4] hover:bg-[#D3E4FF] active:scale-95 transition-transform cursor-pointer"><Minus className="w-4 h-4" /></button>
+                <input type="number" inputMode="numeric" min={0} max={BLUEPRINT_LIMITS.MAX_HOURS} value={meetingHours} onChange={(e) => setMeetingHours(Math.max(0, Math.min(BLUEPRINT_LIMITS.MAX_HOURS, parseInt(e.target.value, 10) || 0)))} aria-label="Jumlah Jam Rapat" className="w-12 text-center bg-transparent border-0 p-0 text-base font-semibold text-[#0B1C30] tabular-nums focus:ring-0 focus:outline-none" />
+                <button type="button" onClick={() => stepHours(setMeetingHours, 1)} aria-label="Tambah jam rapat" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#005EA4] text-white hover:opacity-90 active:scale-95 transition-transform cursor-pointer"><Plus className="w-4 h-4" /></button>
+              </div>
+            </div>
           </section>
 
           {/* Card 3: Honor Tambahan */}
