@@ -300,7 +300,8 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
         allowance: summary.tunjangan,
         teachingHours: summary.activeTeachingHours,
         teachingMode: 'jam_pelajaran',
-        teachingDays: isGuru ? summary.activeTeachingDays : 0,
+        // Simpan jumlah hari hadir yang telah disetujui untuk Guru maupun Karyawan.
+        teachingDays: summary.activeTeachingDays,
         meetingHours,
         workHours: role === 'Karyawan' ? workHours : 0,
         workRate: role === 'Karyawan' ? (matchedEmp?.hourlyRate ?? editingDraft?.workRate ?? 0) : 0,
@@ -646,17 +647,26 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
                 </div>
               </>
             ) : (
-              <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-[#CBD5E1] bg-white">
-                <div className="flex flex-col min-w-0">
-                  <span className="text-sm font-medium text-[#0B1C30]">Jumlah Jam Kerja Karyawan</span>
-                  <span className="text-xs text-[#404752] tabular-nums">Tarif {formatRupiah(employees.find((e) => e.id === selectedEmployeeId)?.hourlyRate ?? editingDraft?.workRate ?? 0)} / jam</span>
+              <>
+                <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC]">
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-sm font-medium text-[#0B1C30]">Jumlah Hari Kerja Karyawan Disetujui</span>
+                    <span className="text-xs text-[#404752]">Otomatis dari absensi harian berstatus Hadir dan Disetujui pada periode ini</span>
+                  </div>
+                  <strong className="text-lg text-[#005EA4] tabular-nums">{teachingDays}</strong>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button type="button" onClick={() => stepHours(setWorkHours, -1)} aria-label="Kurangi jam kerja" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#EFF4FF] text-[#005EA4]"><Minus className="w-4 h-4" /></button>
-                  <input type="number" min={0} max={BLUEPRINT_LIMITS.MAX_HOURS} value={workHours} onChange={(e) => setWorkHours(Math.max(0, Math.min(BLUEPRINT_LIMITS.MAX_HOURS, parseInt(e.target.value,10)||0)))} aria-label="Jumlah Jam Kerja Karyawan" className="w-12 text-center bg-transparent border-0 p-0 text-base font-semibold text-[#0B1C30] tabular-nums focus:ring-0 focus:outline-none" />
-                  <button type="button" onClick={() => stepHours(setWorkHours, 1)} aria-label="Tambah jam kerja" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#005EA4] text-white"><Plus className="w-4 h-4" /></button>
+                <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-[#CBD5E1] bg-white">
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-sm font-medium text-[#0B1C30]">Jumlah Jam Kerja Karyawan</span>
+                    <span className="text-xs text-[#404752] tabular-nums">Tarif {formatRupiah(employees.find((e) => e.id === selectedEmployeeId)?.hourlyRate ?? editingDraft?.workRate ?? 0)} / jam</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button type="button" onClick={() => stepHours(setWorkHours, -1)} aria-label="Kurangi jam kerja" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#EFF4FF] text-[#005EA4]"><Minus className="w-4 h-4" /></button>
+                    <input type="number" min={0} max={BLUEPRINT_LIMITS.MAX_HOURS} value={workHours} onChange={(e) => setWorkHours(Math.max(0, Math.min(BLUEPRINT_LIMITS.MAX_HOURS, parseInt(e.target.value,10)||0)))} aria-label="Jumlah Jam Kerja Karyawan" className="w-12 text-center bg-transparent border-0 p-0 text-base font-semibold text-[#0B1C30] tabular-nums focus:ring-0 focus:outline-none" />
+                    <button type="button" onClick={() => stepHours(setWorkHours, 1)} aria-label="Tambah jam kerja" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#005EA4] text-white"><Plus className="w-4 h-4" /></button>
+                  </div>
                 </div>
-              </div>
+              </>
             )}
 
             {/* Durasi rapat otomatis dari absensi rapat yang telah selesai */}
