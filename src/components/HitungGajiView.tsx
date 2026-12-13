@@ -578,18 +578,19 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
               Jam Kerja &amp; Rapat
             </h2>
 
-            {/* Susunan komponen mengikuti alur penggajian Guru */}
+            {/* Jam pelajaran berlaku untuk Guru maupun Karyawan */}
+            <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-[#CBD5E1] bg-white">
+              <div className="flex flex-col min-w-0"><span className="text-sm font-medium text-[#0B1C30]">Jumlah Jam Pelajaran</span><span className="text-xs text-[#404752]">Tarif {formatRupiah(rateMengajar)} / jam</span></div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button type="button" onClick={() => stepHours(setTeachingHours, -1)} aria-label="Kurangi jam pelajaran" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#EFF4FF] text-[#005EA4]"><Minus className="w-4 h-4" /></button>
+                <input type="number" min={0} max={BLUEPRINT_LIMITS.MAX_HOURS} value={teachingHours} onChange={(e) => setTeachingHours(Math.max(0, Math.min(BLUEPRINT_LIMITS.MAX_HOURS, parseInt(e.target.value,10)||0)))} aria-label="Jumlah Jam Pelajaran" className="w-12 text-center bg-transparent border-0 p-0 text-base font-semibold text-[#0B1C30] tabular-nums focus:ring-0 focus:outline-none" />
+                <button type="button" onClick={() => stepHours(setTeachingHours, 1)} aria-label="Tambah jam pelajaran" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#005EA4] text-white"><Plus className="w-4 h-4" /></button>
+              </div>
+            </div>
+
             {isGuru ? (
               <>
-                <p className="text-xs text-[#404752]">Penggajian Guru dapat menggunakan kedua komponen sekaligus dalam satu bulan.</p>
-                <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-[#CBD5E1] bg-white">
-                  <div className="flex flex-col min-w-0"><span className="text-sm font-medium text-[#0B1C30]">Jumlah Jam Pelajaran</span><span className="text-xs text-[#404752]">Tarif {formatRupiah(rateMengajar)} / jam</span></div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button type="button" onClick={() => stepHours(setTeachingHours, -1)} aria-label="Kurangi jam pelajaran" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#EFF4FF] text-[#005EA4]"><Minus className="w-4 h-4" /></button>
-                    <input type="number" min={0} max={BLUEPRINT_LIMITS.MAX_HOURS} value={teachingHours} onChange={(e) => setTeachingHours(Math.max(0, Math.min(BLUEPRINT_LIMITS.MAX_HOURS, parseInt(e.target.value,10)||0)))} aria-label="Jumlah Jam Pelajaran" className="w-12 text-center bg-transparent border-0 p-0 text-base font-semibold text-[#0B1C30] tabular-nums focus:ring-0 focus:outline-none" />
-                    <button type="button" onClick={() => stepHours(setTeachingHours, 1)} aria-label="Tambah jam pelajaran" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#005EA4] text-white"><Plus className="w-4 h-4" /></button>
-                  </div>
-                </div>
+                <p className="text-xs text-[#404752]">Penggajian Guru dapat menggunakan komponen jam pelajaran dan hari mengajar sekaligus.</p>
                 <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-[#CBD5E1] bg-white">
                   <div className="flex flex-col min-w-0"><span className="text-sm font-medium text-[#0B1C30]">Jumlah Hari Mengajar</span><span className="text-xs text-[#404752]">Tarif {formatRupiah(rateHarian)} / hari</span></div>
                   <div className="flex items-center gap-1.5 shrink-0">
