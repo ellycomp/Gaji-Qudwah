@@ -17,10 +17,18 @@ language plpgsql
 set search_path = public
 as $$
 begin
-  if new.status = 'Lunas' and (tg_op = 'INSERT' or old.status is distinct from 'Lunas') then
-    new.issued_at := now();
-  elsif new.status <> 'Lunas' then
-    new.issued_at := null;
+  if tg_op = 'INSERT' then
+    if new.status = 'Lunas' then
+      new.issued_at := now();
+    else
+      new.issued_at := null;
+    end if;
+  else
+    if new.status = 'Lunas' and old.status is distinct from 'Lunas' then
+      new.issued_at := now();
+    elsif new.status <> 'Lunas' then
+      new.issued_at := null;
+    end if;
   end if;
   return new;
 end;
