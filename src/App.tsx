@@ -319,6 +319,32 @@ function GajiKuApp() {
     }
   };
 
+  const handlePasswordSignUp = async (email: string, password: string) => {
+    setAuthError(null);
+    setIsSigningIn(true);
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          emailRedirectTo: new URL(import.meta.env.BASE_URL, window.location.origin).toString(),
+        },
+      });
+      if (error) throw error;
+      if (!data.session) {
+        setAuthError('Pendaftaran berhasil. Silakan periksa email untuk konfirmasi akun sebelum masuk.');
+      }
+    } catch (err) {
+      setAuthError(
+        err instanceof Error
+          ? err.message
+          : 'Pendaftaran gagal. Periksa email dan coba kembali.'
+      );
+    } finally {
+      setIsSigningIn(false);
+    }
+  };
+
   const handleSignOut = async () => {
     await supabase.auth.signOut();
     setSelectedRecordId(null);
@@ -533,6 +559,7 @@ function GajiKuApp() {
       <LoginScreen
         onSignIn={() => void handleSignIn()}
         onPasswordSignIn={(email, password) => void handlePasswordSignIn(email, password)}
+        onPasswordSignUp={(email, password) => void handlePasswordSignUp(email, password)}
         isSigningIn={isSigningIn}
         authError={authError}
         logoDataUrl={cachedSchoolLogo}
