@@ -10,6 +10,7 @@ type Meeting = {
   meeting_participants?: { id: string; employee_email: string; employee_name: string }[];
 };
 const RATE_PER_HOUR = 2500;
+const MEETING_TU_EMAIL = 'yudistiraelisabakti@gmail.com';
 const formatDateTime = (value: string) => new Date(value).toLocaleString('id-ID', {
   timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short'
 });
@@ -25,6 +26,8 @@ export const RapatView: React.FC<Props> = ({ userEmail, canManage, isAdmin }) =>
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  // Admin dapat menghapus; operator TU Elisa hanya dapat mengelola rapat.
+  const canDeleteHistory = isAdmin || (canManage && userEmail.trim().toLowerCase() !== MEETING_TU_EMAIL);
 
   const load = async () => {
     setLoading(true);
@@ -69,7 +72,7 @@ export const RapatView: React.FC<Props> = ({ userEmail, canManage, isAdmin }) =>
   };
 
   const deleteMeeting = async (meeting: Meeting) => {
-    if (!isAdmin || meeting.status !== 'Selesai') return;
+    if (!canDeleteHistory || meeting.status !== 'Selesai') return;
     const attendeeCount = meeting.meeting_participants?.length ?? 0;
     const confirmed = window.confirm(`Hapus riwayat rapat \"${meeting.title}\" beserta ${attendeeCount} data peserta? Data billing rapat ini juga akan dikeluarkan dari perhitungan gaji. Tindakan ini tidak dapat dibatalkan.`);
     if (!confirmed) return;
@@ -125,7 +128,7 @@ export const RapatView: React.FC<Props> = ({ userEmail, canManage, isAdmin }) =>
           <p className="text-sm">{minutes} menit · {attendees.length} peserta</p>
           <div className="text-sm font-semibold">Total billing: {formatRupiah(billing(minutes)*attendees.length)}</div>
           <div className="text-xs text-slate-600">{attendees.map(p=>p.employee_name+' ('+formatRupiah(billing(minutes))+')').join(' · ')}</div>
-          {isAdmin && <button type="button" disabled={busy} onClick={()=>void deleteMeeting(m)} className="self-end inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"><Trash2 className="w-4 h-4"/>{busy?'Memproses…':'Hapus Riwayat Rapat'}</button>}
+          {canDeleteHistory && <button type="button" disabled={busy} onClick={()=>void deleteMeeting(m)} className="self-start mt-2 inline-flex min-h-10 items-center gap-2 rounded-lg border border-red-300 bg-red-600 px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-red-700 disabled:opacity-50"><Trash2 className="w-4 h-4"/>{busy?'Memproses…':'Hapus Riwayat Rapat'}</button>}
         </article>;
       })}
       {!loading&&meetings.every(m=>m.status!=='Selesai')&&<p className="text-sm text-slate-500">Belum ada rapat yang selesai.</p>}
