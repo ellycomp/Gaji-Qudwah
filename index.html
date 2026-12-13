@@ -14,7 +14,19 @@
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
   </head>
   <body class="bg-[#F5F7FA] text-[#0B1C30] font-sans antialiased">
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <div id="root">
+      <div id="app-startup" style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:Arial,sans-serif;color:#0B1C30;background:#F5F7FA;text-align:center">
+        <div><strong>GajiKu Sekolah</strong><p style="margin-top:8px">Sedang memuat aplikasi...</p></div>
+      </div>
+    </div>
+    <script>
+      window.addEventListener('error', function (event) {
+        var root = document.getElementById('root');
+        if (root && root.querySelector('#app-startup')) {
+          root.innerHTML = '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:Arial,sans-serif;color:#0B1C30;background:#F5F7FA;text-align:center"><div><h2>GajiKu Sekolah gagal dimuat</h2><p>Periksa koneksi internet, lalu muat ulang halaman. Jika tetap terjadi, kirim pesan kesalahan kepada admin.</p></div></div>';
+        }
+      });
+    </script>
+    <script type="module" src="/src/main.tsx" onerror="document.getElementById('root').innerHTML='<div style=&quot;padding:32px;font-family:Arial&quot;><h2>GajiKu Sekolah gagal memuat file aplikasi.</h2><p>Silakan muat ulang halaman beberapa saat lagi.</p></div>'"></script>
   </body>
 </html>
