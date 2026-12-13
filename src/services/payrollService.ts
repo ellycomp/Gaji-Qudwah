@@ -530,12 +530,36 @@ export async function getSlipVerificationByCode(code: string): Promise<SlipVerif
 }
 
 export async function deletePayrollRecord(recordId: string, verificationCode?: string): Promise<void> {
-  const { error } = await supabase.from('payroll_records').delete().eq('id',recordId);
+  // Ambil kode dari database jika komponen tidak mengirimkannya.
+  let codeToDelete = verificationCode?.trim().toUpperCase() || '';
+  if (!codeToDelete) {
+    const { data: current, error: lookupError } = await supabase
+      .from('payroll_records')
+      .select('verification_code')
+      .eq('id', recordId)
+      .maybeSingle();
+    if (lookupError) throw new Error(`Gagal membaca data slip sebelum dihapus: ${lookupError.message}`);
+    codeToDelete = String(current?.verification_code || '').trim().toUpperCase();
+  }
+
+  // Bersihkan data verifikasi terlebih dahulu agar QR tidak tertinggal.
+  // Jika penghapusan data verifikasi ditolak, slip utama tetap aman.
+  if (codeToDelete && BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(codeToDelete)) {
+    const { error: verifyError } = await supabase
+      .from('slip_verifications')
+      .delete()
+      .eq('verification_code', codeToDelete);
+    if (verifyError) throw new Error(`Gagal menghapus data verifikasi QR: ${verifyError.message}`);
+  }
+
+  const { error, data } = await supabase
+    .from('payroll_records')
+    .delete()
+    .eq('id', recordId)
+    .select('id');
   if (error) throw new Error(`Gagal menghapus slip gaji: ${error.message}`);
-  if (verificationCode && BLUEPRINT_LIMITS.VERIFICATION_CODE_PATTERN.test(verificationCode)) {
-    const { error: verifyError } = await supabase.from('slip_verifications')
-      .delete().eq('verification_code',verificationCode);
-    if (verifyError) throw new Error(`Slip terhapus tetapi data QR belum dibersihkan: ${verifyError.message}`);
+  if (!data || data.length === 0) {
+    throw new Error('Slip tidak terhapus. Pastikan Anda masuk sebagai Admin dan data slip masih tersedia.');
   }
 }
 
