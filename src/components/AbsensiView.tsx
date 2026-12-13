@@ -64,7 +64,7 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
   setRows((data??[]) as AttendanceRow[]);
   setSelectedHistoryIds([]);
  };
- useEffect(()=>{void load();},[userEmail,isVerifier,filter]);
+ useEffect(()=>{void load();},[userEmail,isVerifier,filter,historyEmployee]);
  const submit=async()=>{
   setBusy(true);setMessage('');
   const targets = isAdmin ? selectedPeople : [{email:userEmail.toLowerCase(),name:userName}];
