@@ -165,10 +165,15 @@ export function buildFallbackVerificationCode(
 }
 
 export function buildSlipVerifyUrl(verificationCode: string): string {
-  if (typeof window === 'undefined') {
-    return `?verify=${encodeURIComponent(verificationCode)}`;
-  }
-  return `${window.location.origin}/?verify=${encodeURIComponent(verificationCode)}`;
+  const query = `?verify=${encodeURIComponent(verificationCode)}`;
+  if (typeof window === 'undefined') return query;
+
+  // Pertahankan subpath hosting (mis. GitHub Pages: /Gaji-Qudwah/).
+  // Jangan arahkan QR ke root domain karena aplikasi berada di subfolder.
+  const appPath = window.location.pathname.endsWith('/')
+    ? window.location.pathname
+    : window.location.pathname.slice(0, window.location.pathname.lastIndexOf('/') + 1);
+  return `${window.location.origin}${appPath}${query}`;
 }
 
 export function formatRupiah(amount: number): string {
