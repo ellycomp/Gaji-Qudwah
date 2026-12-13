@@ -6,12 +6,14 @@ interface LoginScreenProps {
   onSignIn: () => void;
   isSigningIn: boolean;
   authError: string | null;
+  logoDataUrl?: string;
 }
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({
   onSignIn,
   isSigningIn,
   authError,
+  logoDataUrl,
 }) => {
   return (
     <div className="min-h-screen bg-[#F5F7FA] flex items-center justify-center p-4 md:p-8">
@@ -20,7 +22,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         <div className="md:col-span-7 bg-gradient-to-br from-[#005EA4] to-[#006E1C] text-white p-8 md:p-10 flex flex-col justify-between gap-8">
           <div className="flex items-center gap-3.5">
             <img
-              src={SCHOOL_LOGO_DATA_URL}
+              src={logoDataUrl || SCHOOL_LOGO_DATA_URL}
               alt="Logo SIT Qudwah Sungai Rengit"
               referrerPolicy="no-referrer"
               className="w-12 h-12 rounded-full object-contain bg-white p-1 shrink-0"
