@@ -91,6 +91,15 @@ function GajiKuApp() {
     seededInitialData: false,
   });
   const [records, setRecords] = useState<PayrollRecord[]>([]);
+  const [cachedSchoolLogo, setCachedSchoolLogo] = useState<string>(() => {
+    try { return window.localStorage.getItem('gajiku-school-logo') || ''; } catch { return ''; }
+  });
+  useEffect(() => {
+    if (settings.logoDataUrl) {
+      setCachedSchoolLogo(settings.logoDataUrl);
+      try { window.localStorage.setItem('gajiku-school-logo', settings.logoDataUrl); } catch { /* storage quota: database remains source of truth */ }
+    }
+  }, [settings.logoDataUrl]);
   const [employees, setEmployees] = useState<EmployeeRecipient[]>([]);
   const [admins, setAdmins] = useState<AdminUser[]>([]);
   const [dataError, setDataError] = useState<Error | null>(null);
@@ -488,7 +497,7 @@ function GajiKuApp() {
       <div className="min-h-screen bg-[#F5F7FA] flex items-center justify-center p-4">
         <div className="flex flex-col items-center gap-3">
           <img
-            src={settings.logoDataUrl || SCHOOL_LOGO_DATA_URL}
+            src={settings.logoDataUrl || cachedSchoolLogo || SCHOOL_LOGO_DATA_URL}
             alt="Logo SIT Qudwah Sungai Rengit"
             className="w-12 h-12 rounded-full object-contain bg-white p-1 border border-[#CBD5E1]"
           />
@@ -508,6 +517,7 @@ function GajiKuApp() {
         onSignIn={() => void handleSignIn()}
         isSigningIn={isSigningIn}
         authError={authError}
+        logoDataUrl={cachedSchoolLogo}
       />
     );
   }
@@ -524,7 +534,7 @@ function GajiKuApp() {
           <div className="max-w-5xl mx-auto flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <img
-                src={SCHOOL_LOGO_DATA_URL}
+                src={settings.logoDataUrl || cachedSchoolLogo || SCHOOL_LOGO_DATA_URL}
                 alt={settings.schoolName}
                 referrerPolicy="no-referrer"
                 className="w-9 h-9 rounded-full object-contain bg-white p-0.5 border border-[#CBD5E1] shrink-0"
