@@ -76,7 +76,7 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
    <button type="button" onClick={()=>setAttendancePage('absensi')} className={`rounded-xl px-4 py-3 text-sm font-semibold border ${attendancePage==='absensi'?'bg-[#D3E4FF] border-[#005EA4]':'bg-white'}`}>Absensi Guru/Karyawan</button>
    <button type="button" onClick={()=>setAttendancePage('rapat')} className={`rounded-xl px-4 py-3 text-sm font-semibold border ${attendancePage==='rapat'?'bg-[#D3E4FF] border-[#005EA4]':'bg-white'}`}>Absensi Rapat</button>
   </div>}
-  {isVerifier && attendancePage==='rapat' ? <RapatView userEmail={userEmail} canManage={isAdmin || isVerifier}/> : <>
+  {isVerifier && attendancePage==='rapat' ? <RapatView userEmail={userEmail} canManage={isAdmin || isVerifier} isAdmin={isAdmin}/> : <>
   <div><h2 className="text-xl font-bold text-[#0B1C30]">Absensi Guru & Karyawan</h2><p className="text-sm text-[#64748B]">Hari kerja efektif Senin–Jumat · WIB</p></div>
   <section className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E2E8F0] shadow-sm flex flex-col gap-4">
    <h3 className="font-semibold flex items-center gap-2"><CalendarDays className="w-5 h-5 text-[#005EA4]"/> Isi Absensi</h3>
