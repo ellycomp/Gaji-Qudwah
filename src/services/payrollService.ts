@@ -107,6 +107,8 @@ export interface PayrollInputPayload {
   baseSalary: number;
   allowance: number;
   teachingHours: number;
+  teachingMode?: 'jam_pelajaran' | 'harian';
+  teachingDays?: number;
   meetingHours: number;
   workHours?: number;
   workRate?: number;
@@ -130,6 +132,8 @@ function buildValidatedPayrollFields(
   const baseSalary = isTetap ? clampNumber(payload.baseSalary, 0, BLUEPRINT_LIMITS.MAX_COMPONENT) : 0;
   const allowance = clampNumber(payload.allowance, 0, BLUEPRINT_LIMITS.MAX_COMPONENT);
   const teachingHours = clampNumber(payload.teachingHours, 0, BLUEPRINT_LIMITS.MAX_HOURS);
+  const teachingMode = payload.teachingMode === 'harian' ? 'harian' : 'jam_pelajaran';
+  const teachingDays = clampNumber(payload.teachingDays ?? 0, 0, BLUEPRINT_LIMITS.MAX_HOURS);
   const meetingHours = clampNumber(payload.meetingHours, 0, BLUEPRINT_LIMITS.MAX_HOURS);
   const workHours = clampNumber(payload.workHours ?? 0, 0, BLUEPRINT_LIMITS.MAX_HOURS);
   const workRate = clampNumber(payload.workRate ?? 0, 0, BLUEPRINT_LIMITS.MAX_RATE);
@@ -141,7 +145,7 @@ function buildValidatedPayrollFields(
   const totalPay = clampNumber(
     baseSalary +
       allowance +
-      teachingHours * teachingRate +
+      (teachingMode === 'harian' ? teachingDays : teachingHours) * teachingRate +
       meetingHours * meetingRate +
       workHours * workRate +
       overtimePay +
@@ -165,6 +169,8 @@ function buildValidatedPayrollFields(
     baseSalary,
     allowance,
     teachingHours,
+    teachingMode,
+    teachingDays,
     meetingHours,
     workHours,
     workRate,
@@ -247,6 +253,7 @@ export async function ensureInitialSetup(
     foundation_treasurer_name: DEFAULT_SETTINGS.foundationTreasurerName,
     foundation_treasurer_niy: DEFAULT_SETTINGS.foundationTreasurerNiy,
     rate_mengajar: DEFAULT_SETTINGS.rateMengajar,
+    rate_harian: DEFAULT_SETTINGS.rateHarian,
     rate_rapat: DEFAULT_SETTINGS.rateRapat,
     seeded_initial_data: false,
   }, { onConflict: 'id', ignoreDuplicates: true });
@@ -269,7 +276,7 @@ export function subscribeToSettings(
         foundationTreasurerName: DEFAULT_SETTINGS.foundationTreasurerName,
         foundationTreasurerNiy: DEFAULT_SETTINGS.foundationTreasurerNiy,
         treasurerSignatureUrl: '', rateMengajar: DEFAULT_SETTINGS.rateMengajar,
-        rateRapat: DEFAULT_SETTINGS.rateRapat, seededInitialData: false,
+        rateRapat: DEFAULT_SETTINGS.rateRapat, rateHarian: DEFAULT_SETTINGS.rateHarian, seededInitialData: false,
       });
       return;
     }
@@ -278,7 +285,7 @@ export function subscribeToSettings(
       foundationTreasurerName: data.foundation_treasurer_name,
       foundationTreasurerNiy: data.foundation_treasurer_niy,
       treasurerSignatureUrl: data.treasurer_signature_url ?? '',
-      rateMengajar: Number(data.rate_mengajar), rateRapat: Number(data.rate_rapat),
+      rateMengajar: Number(data.rate_mengajar), rateHarian: Number(data.rate_harian ?? DEFAULT_SETTINGS.rateHarian), rateRapat: Number(data.rate_rapat),
       seededInitialData: Boolean(data.seeded_initial_data),
       updatedAt: data.updated_at,
     });
@@ -306,7 +313,7 @@ function mapPayrollRow(row: any): PayrollRecord {
     recipientEmail: row.recipient_email ?? '', employeeName: row.employee_name,
     role: row.role, employmentStatus: row.employment_status,
     baseSalary: Number(row.base_salary), allowance: Number(row.allowance),
-    teachingHours: Number(row.teaching_hours), meetingHours: Number(row.meeting_hours),
+    teachingHours: Number(row.teaching_hours), teachingMode: row.teaching_mode === 'harian' ? 'harian' : 'jam_pelajaran', teachingDays: Number(row.teaching_days ?? 0), meetingHours: Number(row.meeting_hours),
     workHours: Number(row.work_hours ?? 0), workRate: Number(row.work_rate ?? 0),
     teachingRate: Number(row.teaching_rate), meetingRate: Number(row.meeting_rate),
     overtimePay: Number(row.overtime_pay), activityPay: Number(row.activity_pay),
@@ -352,9 +359,10 @@ export function subscribeToMyPayrollRecords(
   return () => { active=false; void supabase.removeChannel(channel); };
 }
 
-export async function updateTariffSettings(rateMengajar: number, rateRapat: number): Promise<void> {
+export async function updateTariffSettings(rateMengajar: number, rateHarian: number, rateRapat: number): Promise<void> {
   const { error } = await supabase.from('school_settings').update({
     rate_mengajar: clampNumber(rateMengajar,0,BLUEPRINT_LIMITS.MAX_RATE),
+    rate_harian: clampNumber(rateHarian,0,BLUEPRINT_LIMITS.MAX_RATE),
     rate_rapat: clampNumber(rateRapat,0,BLUEPRINT_LIMITS.MAX_RATE),
   }).eq('id','default');
   if (error) throw new Error(`Gagal memperbarui tarif: ${error.message}`);
@@ -393,7 +401,7 @@ function payrollToDb(v: ReturnType<typeof buildValidatedPayrollFields>, createdB
   return {
     employee_id: v.employeeId || null, recipient_email: v.recipientEmail || null,
     employee_name: v.employeeName, role: v.role, employment_status: v.employmentStatus,
-    base_salary: v.baseSalary, allowance: v.allowance, teaching_hours: v.teachingHours,
+    base_salary: v.baseSalary, allowance: v.allowance, teaching_hours: v.teachingHours, teaching_mode: v.teachingMode, teaching_days: v.teachingDays,
     meeting_hours: v.meetingHours, work_hours: v.workHours, work_rate: v.workRate, teaching_rate: v.teachingRate, meeting_rate: v.meetingRate,
     overtime_pay: v.overtimePay, activity_pay: v.activityPay, total_pay: v.totalPay,
     period_month: v.periodMonth, date_label: v.dateLabel, status: v.status,
