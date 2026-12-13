@@ -39,6 +39,7 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
  const [classGroup,setClassGroup]=useState(CLASSES[1]);
  const lessonSchedule = classGroup === 'KB' ? KB_LESSONS : LESSONS;
  const [lesson,setLesson]=useState('1');
+ const [selectedLessons,setSelectedLessons]=useState<string[]>(['1']);
  const [status,setStatus]=useState('Hadir');
  const [note,setNote]=useState('');
  const [selectedEmail,setSelectedEmail]=useState(userEmail);
@@ -67,18 +68,17 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
   if(!effectiveDates.length){setMessage('Tidak ada tanggal efektif Senin–Jumat pada rentang yang dipilih.');setBusy(false);return;}
   if(isAdmin && dateEnd<date){setMessage('Tanggal akhir tidak boleh lebih awal dari tanggal mulai.');setBusy(false);return;}
   if(isAdmin && (new Date(dateEnd+'T00:00:00Z').getTime()-new Date(date+'T00:00:00Z').getTime())/86400000>92){setMessage('Rentang tanggal maksimal 93 hari.');setBusy(false);return;}
-  const baseItem={
-   employee_email:email,employee_name:name,attendance_type:type,
-   class_group:type==='jam_pelajaran'?classGroup:null,
-   lesson_number:type==='jam_pelajaran'?Number(lesson):null,
-   start_time:type==='jam_pelajaran'?lessonSchedule[Number(lesson)-1][0]:null,
-   end_time:type==='jam_pelajaran'?lessonSchedule[Number(lesson)-1][1]:null,
-   attendance_status:status,note:note.trim(),
-  };
-  const items=effectiveDates.map(attendance_date=>({...baseItem,attendance_date}));
+  const lessonsToSubmit = isAdmin ? selectedLessons : [lesson];
+  if(type==='jam_pelajaran' && lessonsToSubmit.length===0){setMessage('Pilih minimal satu jam pelajaran.');setBusy(false);return;}
+  const items=type==='jam_pelajaran'
+   ? effectiveDates.flatMap(attendance_date=>lessonsToSubmit.map(value=>{
+      const index=Number(value)-1;
+      return {employee_email:email,employee_name:name,attendance_type:type,class_group:classGroup,lesson_number:index+1,start_time:lessonSchedule[index][0],end_time:lessonSchedule[index][1],attendance_status:status,note:note.trim(),attendance_date};
+     }))
+   : effectiveDates.map(attendance_date=>({employee_email:email,employee_name:name,attendance_type:type,class_group:null,lesson_number:null,start_time:null,end_time:null,attendance_status:status,note:note.trim(),attendance_date}));
   const {error}=await supabase.from('attendance_records').insert(items);
   if(error)setMessage('Gagal menyimpan absensi: '+error.message);
-  else {setMessage(`Absensi berhasil dikirim untuk verifikasi pada ${effectiveDates.length} hari efektif.`);setNote('');await load();}
+  else {setMessage(`Absensi berhasil dikirim untuk verifikasi: ${items.length} catatan (${effectiveDates.length} hari efektif${type==='jam_pelajaran'?`, ${lessonsToSubmit.length} jam pelajaran`:''}).`);setNote('');await load();}
   setBusy(false);
  };
  const verify=async(id:string,approved:boolean)=>{
@@ -111,8 +111,8 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
     <button type="button" onClick={()=>setType('harian')} className={`rounded-xl p-3 border text-sm font-semibold ${type==='harian'?'bg-[#D3E4FF] border-[#005EA4]':'bg-white'}`}>Per Hari Kerja</button>
    </div>
    {type==='jam_pelajaran' && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-    <label className="text-sm flex flex-col gap-1">Kelas<select value={classGroup} onChange={e=>{setClassGroup(e.target.value);setLesson('1');}} className="min-h-11 border rounded-xl px-3">{CLASSES.map(v=><option key={v}>{v}</option>)}</select></label>
-    <label className="text-sm flex flex-col gap-1">Jam pelajaran<select value={lesson} onChange={e=>setLesson(e.target.value)} className="min-h-11 border rounded-xl px-3">{lessonSchedule.map((v,i)=><option key={i} value={i+1}>Jam {i+1} · {v[0]}–{v[1]}</option>)}</select></label>
+    <label className="text-sm flex flex-col gap-1">Kelas<select value={classGroup} onChange={e=>{setClassGroup(e.target.value);setLesson('1');setSelectedLessons(['1']);}} className="min-h-11 border rounded-xl px-3">{CLASSES.map(v=><option key={v}>{v}</option>)}</select></label>
+    <div className="text-sm flex flex-col gap-2"><span className="font-medium">Jam pelajaran{isAdmin?' (dapat memilih lebih dari satu)':''}</span>{isAdmin?<div className="grid grid-cols-1 sm:grid-cols-2 gap-2">{lessonSchedule.map((v,i)=>{const value=String(i+1);const checked=selectedLessons.includes(value);return <label key={value} className={`flex items-center gap-2 rounded-xl border p-3 cursor-pointer ${checked?'border-[#005EA4] bg-[#D3E4FF]':'border-[#E2E8F0] bg-white'}`}><input type="checkbox" checked={checked} onChange={e=>setSelectedLessons(current=>e.target.checked?[...current,value]:current.filter(item=>item!==value))}/><span>Jam {i+1} · {v[0]}–{v[1]}</span></label>;})}</div>:<select value={lesson} onChange={e=>setLesson(e.target.value)} className="min-h-11 border rounded-xl px-3">{lessonSchedule.map((v,i)=><option key={i} value={i+1}>Jam {i+1} · {v[0]}–{v[1]}</option>)}</select>}</div>
    </div>}
    <label className="text-sm flex flex-col gap-1">Kehadiran<select value={status} onChange={e=>setStatus(e.target.value)} className="min-h-11 border rounded-xl px-3"><option>Hadir</option><option>Izin</option><option>Sakit</option><option>Alpa</option></select></label>
    <label className="text-sm flex flex-col gap-1">Catatan (opsional)<textarea value={note} onChange={e=>setNote(e.target.value)} rows={2} className="border rounded-xl p-3" placeholder="Keterangan tambahan"/></label>
