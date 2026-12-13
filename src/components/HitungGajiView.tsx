@@ -142,10 +142,28 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
       const endDate = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10);
       const startIso = `${startDate}T00:00:00+07:00`;
       const endIso = `${endDate}T00:00:00+07:00`;
+      // Ambil seluruh halaman data absensi agar tidak terpotong batas maksimum
+      // jumlah baris yang dikembalikan Supabase pada satu permintaan.
+      const fetchAllAttendance = async () => {
+        const all: any[] = [];
+        const pageSize = 500;
+        for (let from = 0; ; from += pageSize) {
+          const { data, error } = await supabase.from('attendance_records')
+            .select('id,attendance_date,attendance_type,attendance_status,verification_status')
+            .ilike('employee_email', email)
+            .gte('attendance_date', startDate).lt('attendance_date', endDate)
+            .order('attendance_date', { ascending: true })
+            .order('created_at', { ascending: true })
+            .range(from, from + pageSize - 1);
+          if (error) return { data: null, error };
+          const page = data ?? [];
+          all.push(...page);
+          if (page.length < pageSize) break;
+        }
+        return { data: all, error: null };
+      };
       const [attendanceResult, meetingResult] = await Promise.all([
-        supabase.from('attendance_records').select('attendance_date,attendance_type,class_group,lesson_number,attendance_status,verification_status')
-          .ilike('employee_email', email).gte('attendance_date', startDate).lt('attendance_date', endDate)
-          .eq('attendance_status', 'Hadir').eq('verification_status', 'Disetujui'),
+        fetchAllAttendance(),
         supabase.from('meeting_participants').select('employee_email,meeting_sessions!inner(started_at,duration_minutes,status)')
           .ilike('employee_email', email).gte('meeting_sessions.started_at', startIso)
           .lt('meeting_sessions.started_at', endIso).eq('meeting_sessions.status', 'Selesai')
@@ -154,12 +172,14 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
       if (attendanceResult.error || meetingResult.error) {
         setAttendanceMessage(`Gagal menyinkronkan absensi/rapat: ${attendanceResult.error?.message || meetingResult.error?.message}`);
       } else {
-        const approved = attendanceResult.data ?? [];
-        // Setiap catatan absensi jam pelajaran yang Hadir dan Disetujui dihitung satu jam.
-        // Jangan deduplikasi berdasarkan tanggal/kelas/nomor jam: catatan absensi sah
-        // yang berbeda tetap harus masuk ke honor mengajar.
+        const allAttendance = attendanceResult.data ?? [];
+        const present = allAttendance.filter((row) => row.attendance_status === 'Hadir');
+        const approved = present.filter((row) => row.verification_status === 'Disetujui');
+        const pending = present.filter((row) => row.verification_status === 'Menunggu');
+        // Satu record Hadir+Disetujui = satu jam pelajaran. Tidak ada deduplikasi.
         const lessonCount = approved.filter((row) => row.attendance_type === 'jam_pelajaran').length;
         const dailyCount = new Set(approved.filter((row) => row.attendance_type === 'harian').map((row) => row.attendance_date)).size;
+        const pendingLessons = pending.filter((row) => row.attendance_type === 'jam_pelajaran').length;
         const meetingMinutes = (meetingResult.data ?? []).reduce((sum, row: any) => {
           const session = Array.isArray(row.meeting_sessions) ? row.meeting_sessions[0] : row.meeting_sessions;
           return sum + (session?.status === 'Selesai' ? Number(session.duration_minutes || 0) : 0);
@@ -167,7 +187,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
         setTeachingHours(Math.min(BLUEPRINT_LIMITS.MAX_HOURS, lessonCount));
         setTeachingDays(Math.min(BLUEPRINT_LIMITS.MAX_HOURS, dailyCount));
         setMeetingHours(Math.min(BLUEPRINT_LIMITS.MAX_HOURS, meetingMinutes / 60));
-        setAttendanceMessage(`Tersinkron: ${lessonCount} catatan jam pelajaran Hadir dan Disetujui, ${dailyCount} hari hadir, dan ${meetingMinutes} menit rapat disetujui.`);
+        setAttendanceMessage(`Tersinkron: ${lessonCount} jam pelajaran disetujui dari ${present.filter((row) => row.attendance_type === 'jam_pelajaran').length} catatan Hadir; ${pendingLessons} masih menunggu verifikasi dan belum masuk gaji. ${dailyCount} hari hadir disetujui; rapat ${meetingMinutes} menit.`);
       }
       setAttendanceLoading(false);
     };
