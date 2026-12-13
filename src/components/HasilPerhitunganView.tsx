@@ -125,8 +125,13 @@ export const HasilPerhitunganView: React.FC<HasilPerhitunganViewProps> = ({
         settings
       );
       onNotify('Slip gaji PDF dengan QR Code TTE berhasil diunduh');
-    } catch {
-      onNotify('Gagal membuat file PDF');
+    } catch (err) {
+      console.error('Gagal membuat slip PDF:', err);
+      onNotify(
+        err instanceof Error
+          ? `Gagal membuat PDF: ${err.message}`
+          : 'Gagal membuat file PDF. Periksa kembali data slip dan coba lagi.'
+      );
     } finally {
       setIsGeneratingPdf(false);
     }
