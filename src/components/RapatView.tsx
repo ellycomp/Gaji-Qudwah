@@ -203,7 +203,7 @@ export const RapatView: React.FC<Props> = ({ userEmail, canManage, isAdmin }) =>
       {canManage && <button type="button" disabled={busy} onClick={()=>void finishMeeting(activeMeeting)} className="min-h-12 rounded-xl bg-[#BA1A1A] text-white font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"><Square className="w-4 h-4"/> Akhiri Rapat</button>}
     </section>}
 
-    {canManage && <section className="bg-white rounded-2xl p-4 sm:p-5 border border-[#B8D5F2] shadow-sm flex flex-col gap-4">
+    {canManage && <section className="relative z-30 bg-white rounded-2xl p-4 sm:p-5 border border-[#B8D5F2] shadow-sm flex flex-col gap-4">
       <div><h3 className="font-semibold flex items-center gap-2"><ClipboardPlus className="w-5 h-5 text-[#005EA4]"/> Ajukan Absensi Rapat Susulan</h3><p className="text-xs text-slate-500 mt-1">Untuk rapat yang sudah berlangsung tetapi belum tercatat. Pengajuan hanya dihitung sebagai honor setelah disetujui Admin.</p></div>
       <label className="flex flex-col gap-1 text-sm"><span className="font-medium">Nama / Agenda Rapat</span><input value={backfillTitle} onChange={e=>setBackfillTitle(e.target.value)} className="min-h-11 rounded-xl border border-[#CBD5E1] px-3" placeholder="Contoh: Rapat Evaluasi Bulanan"/></label>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -216,7 +216,7 @@ export const RapatView: React.FC<Props> = ({ userEmail, canManage, isAdmin }) =>
       </div><span className="text-xs text-slate-500">{backfillSelected.length} peserta dipilih</span></div>
       <label className="flex flex-col gap-1 text-sm"><span className="font-medium">Alasan / Keterangan Absensi Susulan</span><textarea rows={3} value={reason} onChange={e=>setReason(e.target.value)} className="rounded-xl border border-[#CBD5E1] p-3" placeholder="Jelaskan mengapa rapat belum tercatat saat berlangsung."/></label>
       <div className="text-xs text-slate-500">Pengaju: {userEmail} · Verifikasi hanya oleh Admin.{loading ? " Daftar pegawai masih dimuat; tombol pengajuan tetap dapat digunakan setelah peserta dipilih." : ""}</div>
-      <button type="button" disabled={busy} onClick={()=>void submitBackfill()} className="min-h-12 rounded-xl bg-[#005EA4] text-white font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"><Send className="w-4 h-4"/>{busy?'Mengirim pengajuan…':'Kirim Pengajuan Susulan'}</button>
+      <button type="button" disabled={busy} onClick={()=>void submitBackfill()} onTouchEnd={(event)=>{ event.stopPropagation(); }} className="relative z-40 pointer-events-auto touch-manipulation cursor-pointer min-h-14 w-full rounded-xl bg-[#005EA4] text-white font-semibold inline-flex items-center justify-center gap-2 shadow-md disabled:opacity-50"><Send className="w-4 h-4"/>{busy?'Mengirim pengajuan…':'Kirim Pengajuan Susulan'}</button>
     </section>}
 
     <section className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E2E8F0] shadow-sm flex flex-col gap-3">
