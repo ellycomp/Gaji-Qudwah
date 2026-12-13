@@ -221,17 +221,37 @@ export async function downloadPayslipPdf(
 
   y += 12;
 
+  const teachingDays = record.teachingDays ?? 0;
+  const teachingDailyRate = record.teachingDailyRate ?? 0;
+  const workHours = record.workHours ?? 0;
+  const workRate = record.workRate ?? 0;
   const honorMengajar = record.teachingHours * record.teachingRate;
+  const honorHarian = teachingDays * teachingDailyRate;
+  const honorJamKerja = workHours * workRate;
   const honorRapat = record.meetingHours * record.meetingRate;
 
   const rows: { label: string; sub?: string; value: number }[] = [
     { label: 'Gaji Pokok', value: record.baseSalary },
     { label: 'Tunjangan', value: record.allowance },
     {
-      label: 'Honor Mengajar',
+      label: 'Honor Jam Pelajaran',
       sub: `${record.teachingHours} jam x ${formatRupiah(record.teachingRate)}`,
       value: honorMengajar,
     },
+    ...(teachingDays > 0 || teachingDailyRate > 0
+      ? [{
+          label: 'Honor Hari Mengajar',
+          sub: `${teachingDays} hari x ${formatRupiah(teachingDailyRate)}`,
+          value: honorHarian,
+        }]
+      : []),
+    ...(workHours > 0 || workRate > 0
+      ? [{
+          label: 'Honor Jam Kerja Karyawan',
+          sub: `${workHours} jam x ${formatRupiah(workRate)}`,
+          value: honorJamKerja,
+        }]
+      : []),
     {
       label: 'Honor Rapat',
       sub: `${record.meetingHours} jam x ${formatRupiah(record.meetingRate)}`,
