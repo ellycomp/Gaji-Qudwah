@@ -12,20 +12,30 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 /**
- * Menghasilkan QR Code yang hanya berisi tautan verifikasi slip.
- * Halaman verifikasi memuat informasi status tanda tangan manual yang terdaftar,
- * tanpa menyematkan gambar tanda tangan ke dalam QR.
+ * QR memuat tautan verifikasi dan sidik jari SHA-256 dari file tanda tangan
+ * manual. Gambar tanda tangan tidak pernah dimasukkan ke dalam QR.
  */
 export async function generateElectronicSignatureQrDataUrl(params: {
   verificationCode: string;
+  manualSignatureUrl?: string;
 }): Promise<string> {
   const verifyUrl = buildSlipVerifyUrl(params.verificationCode);
+  let signatureHash = 'TIDAK-TERSEDIA';
+  if (params.manualSignatureUrl?.trim()) {
+    const bytes = new TextEncoder().encode(params.manualSignatureUrl.trim());
+    const digest = await crypto.subtle.digest('SHA-256', bytes);
+    signatureHash = Array.from(new Uint8Array(digest))
+      .map((byte) => byte.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  const qrPayload = new URL(verifyUrl, window.location.origin);
+  qrPayload.searchParams.set('signatureHash', signatureHash);
   const size = 320;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
 
-  await QRCode.toCanvas(canvas, verifyUrl, {
+  await QRCode.toCanvas(canvas, qrPayload.toString(), {
     width: size,
     margin: 1,
     errorCorrectionLevel: 'H',
