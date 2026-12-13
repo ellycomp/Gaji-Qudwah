@@ -70,7 +70,7 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
   if(isAdmin && (new Date(dateEnd+'T00:00:00Z').getTime()-new Date(date+'T00:00:00Z').getTime())/86400000>92){setMessage('Rentang tanggal maksimal 93 hari.');setBusy(false);return;}
   const lessonsToSubmit = isAdmin ? selectedLessons : [lesson];
   if(type==='jam_pelajaran' && lessonsToSubmit.length===0){setMessage('Pilih minimal satu jam pelajaran.');setBusy(false);return;}
-  const items=type==='jam_pelajaran'
+  const items: any[] = type==='jam_pelajaran'
    ? effectiveDates.flatMap(attendance_date=>lessonsToSubmit.map(value=>{
       const index=Number(value)-1;
       return {employee_email:email,employee_name:name,attendance_type:type,class_group:classGroup,lesson_number:index+1,start_time:lessonSchedule[index][0],end_time:lessonSchedule[index][1],attendance_status:status,note:note.trim(),attendance_date};
