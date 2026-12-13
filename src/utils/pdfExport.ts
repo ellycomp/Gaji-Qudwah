@@ -49,30 +49,17 @@ function drawSignatureBlock(
       // Skip QR if rendering fails
     }
 
-    const infoX = sigX + 28;
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8);
-    doc.setTextColor(0, 94, 164);
-    doc.text('TTE DIGITAL TERDAFTAR', infoX, y + 12);
-
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
-    doc.setTextColor(64, 71, 82);
-    doc.text(`Kode: ${verificationCode}`, infoX, y + 17);
-    doc.text('Hash tanda tangan tersimpan di QR', infoX, y + 21.5);
-    if (hasDriveLink) {
-      doc.text('Arsip Google Drive tertaut', infoX, y + 26);
-    }
-
+    // Nama dan NIY diletakkan satu kolom dengan tempat/tanggal tanda tangan.
+    // Teks status, kode, dan hash di samping QR tidak ditampilkan.
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9);
     doc.setTextColor(11, 28, 48);
-    doc.text(signatory.name, sigX + 28, y + 39);
+    doc.text(signatory.name, sigX, y + 39);
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(64, 71, 82);
-    doc.text(`NIY. ${signatory.niy}`, sigX + 28, y + 44);
+    doc.text(`NIY. ${signatory.niy}`, sigX, y + 44);
     return;
   }
 
