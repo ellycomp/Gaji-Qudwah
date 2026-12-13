@@ -488,7 +488,7 @@ function GajiKuApp() {
       <div className="min-h-screen bg-[#F5F7FA] flex items-center justify-center p-4">
         <div className="flex flex-col items-center gap-3">
           <img
-            src={SCHOOL_LOGO_DATA_URL}
+            src={settings.logoDataUrl || SCHOOL_LOGO_DATA_URL}
             alt="Logo SIT Qudwah Sungai Rengit"
             className="w-12 h-12 rounded-full object-contain bg-white p-1 border border-[#CBD5E1]"
           />
@@ -806,7 +806,8 @@ function GajiKuApp() {
                   treasurerName,
                   foundationTreasurerName,
                   foundationTreasurerNiy,
-                  treasurerSignatureUrl
+                  treasurerSignatureUrl,
+                  logoDataUrl
                 ) => {
                   await updateSchoolProfile(
                     schoolName,
@@ -814,7 +815,8 @@ function GajiKuApp() {
                     foundationTreasurerName,
                     foundationTreasurerNiy,
                     treasurerSignatureUrl,
-                    records
+                    records,
+                    logoDataUrl
                   );
                 }}
                 onAddAdmin={() =>
