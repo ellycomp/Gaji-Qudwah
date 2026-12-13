@@ -278,7 +278,7 @@ export function subscribeToSettings(
         ownerId: uid, schoolName: DEFAULT_SETTINGS.schoolName, treasurerName: DEFAULT_SETTINGS.treasurerName,
         foundationTreasurerName: DEFAULT_SETTINGS.foundationTreasurerName,
         foundationTreasurerNiy: DEFAULT_SETTINGS.foundationTreasurerNiy,
-        treasurerSignatureUrl: '', rateMengajar: DEFAULT_SETTINGS.rateMengajar,
+        treasurerSignatureUrl: '', logoDataUrl: '', rateMengajar: DEFAULT_SETTINGS.rateMengajar,
         rateRapat: DEFAULT_SETTINGS.rateRapat, rateHarian: DEFAULT_SETTINGS.rateHarian, seededInitialData: false,
       });
       return;
@@ -288,6 +288,7 @@ export function subscribeToSettings(
       foundationTreasurerName: data.foundation_treasurer_name,
       foundationTreasurerNiy: data.foundation_treasurer_niy,
       treasurerSignatureUrl: data.treasurer_signature_url ?? '',
+      logoDataUrl: data.logo_data_url ?? '',
       rateMengajar: Number(data.rate_mengajar), rateHarian: Number(data.rate_harian ?? DEFAULT_SETTINGS.rateHarian), rateRapat: Number(data.rate_rapat),
       seededInitialData: Boolean(data.seeded_initial_data),
       updatedAt: data.updated_at,
@@ -377,7 +378,8 @@ export async function updateSchoolProfile(
   foundationTreasurerName: string,
   foundationTreasurerNiy: string,
   treasurerSignatureUrl?: string,
-  recordsForVerificationSync?: PayrollRecord[]
+  recordsForVerificationSync?: PayrollRecord[],
+  logoDataUrl?: string
 ): Promise<void> {
   const clean = {
     school_name: sanitizeString(schoolName,BLUEPRINT_LIMITS.SCHOOL_NAME_MAX,DEFAULT_SETTINGS.schoolName),
@@ -385,6 +387,7 @@ export async function updateSchoolProfile(
     foundation_treasurer_name: sanitizeString(foundationTreasurerName,BLUEPRINT_LIMITS.FOUNDATION_TREASURER_NAME_MAX,DEFAULT_SETTINGS.foundationTreasurerName),
     foundation_treasurer_niy: sanitizeString(foundationTreasurerNiy,BLUEPRINT_LIMITS.NIY_MAX,DEFAULT_SETTINGS.foundationTreasurerNiy),
     treasurer_signature_url: (treasurerSignatureUrl ?? '').slice(0,BLUEPRINT_LIMITS.SIGNATURE_URL_MAX),
+    logo_data_url: (logoDataUrl ?? '').slice(0, 3000000),
   };
   const { error } = await supabase.from('school_settings').update(clean).eq('id','default');
   if (error) throw new Error(`Gagal memperbarui profil sekolah: ${error.message}`);
