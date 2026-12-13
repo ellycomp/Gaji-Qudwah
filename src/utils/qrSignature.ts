@@ -23,10 +23,16 @@ export async function generateElectronicSignatureQrDataUrl(params: {
   let signatureHash = 'TIDAK-TERSEDIA';
   if (params.manualSignatureUrl?.trim()) {
     const bytes = new TextEncoder().encode(params.manualSignatureUrl.trim());
-    const digest = await crypto.subtle.digest('SHA-256', bytes);
-    signatureHash = Array.from(new Uint8Array(digest))
-      .map((byte) => byte.toString(16).padStart(2, '0'))
-      .join('');
+    try {
+      if (!globalThis.crypto?.subtle) throw new Error('SHA-256 tidak tersedia');
+      const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+      signatureHash = Array.from(new Uint8Array(digest))
+        .map((byte) => byte.toString(16).padStart(2, '0'))
+        .join('');
+    } catch {
+      // Jangan gagalkan pembuatan slip jika browser membatasi Web Crypto.
+      signatureHash = 'HASH-TIDAK-TERSEDIA';
+    }
   }
   const qrPayload = new URL(verifyUrl, window.location.origin);
   qrPayload.searchParams.set('signatureHash', signatureHash);
