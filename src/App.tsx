@@ -371,6 +371,7 @@ function GajiKuApp() {
         teachingDays: record.teachingDays ?? 0,
         meetingHours: record.meetingHours,
         teachingRate: record.teachingRate,
+        teachingDailyRate: record.teachingDailyRate ?? 0,
         meetingRate: record.meetingRate,
         overtimePay: record.overtimePay,
         activityPay: record.activityPay,
