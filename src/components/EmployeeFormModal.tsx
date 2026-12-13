@@ -68,13 +68,12 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
 
   const isGuru = role === 'Guru';
   const isTetap = employmentStatus === 'Tetap';
+  const isBaseSalaryActive = employmentStatus === 'Tetap' || employmentStatus === 'Honorer';
 
   const handleRoleSwitch = (nextRole: EmployeeRole) => {
     setRole(nextRole);
     if (nextRole === 'Guru' && employmentStatus === 'Kontrak') {
       setEmploymentStatus('Honorer');
-    } else if (nextRole === 'Karyawan' && employmentStatus === 'Honorer') {
-      setEmploymentStatus('Kontrak');
     }
   };
 
@@ -114,7 +113,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
           role,
           employmentStatus,
           position: position.trim(),
-          defaultBaseSalary: isTetap ? parseNumericInput(baseSalaryText) : 0,
+          defaultBaseSalary: isBaseSalaryActive ? parseNumericInput(baseSalaryText) : 0,
           defaultAllowance: parseNumericInput(allowanceText),
           hourlyRate: role === 'Karyawan' ? parseNumericInput(hourlyRateText) : 0,
         },
@@ -298,7 +297,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
                   Gaji Pokok Default
                 </span>
                 <span className="text-xs text-[#707783]">
-                  {isTetap ? 'Tetap' : 'Nonaktif'}
+                  {isBaseSalaryActive ? 'Aktif' : 'Nonaktif'}
                 </span>
               </div>
               <div className="relative flex items-center">
@@ -308,9 +307,9 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
                 <input
                   type="text"
                   inputMode="numeric"
-                  disabled={!isTetap}
-                  value={isTetap ? baseSalaryText : ''}
-                  placeholder={isTetap ? '0' : 'Hanya Tetap'}
+                  disabled={!isBaseSalaryActive}
+                  value={isBaseSalaryActive ? baseSalaryText : ''}
+                  placeholder={isBaseSalaryActive ? '0' : 'Hanya Kontrak tidak aktif'}
                   onChange={(e) =>
                     handleCurrencyChange(e.target.value, setBaseSalaryText)
                   }
