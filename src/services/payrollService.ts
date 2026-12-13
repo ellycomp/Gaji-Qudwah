@@ -108,6 +108,8 @@ export interface PayrollInputPayload {
   allowance: number;
   teachingHours: number;
   meetingHours: number;
+  workHours: number;
+  workRate: number;
   teachingRate: number;
   meetingRate: number;
   overtimePay: number;
@@ -129,6 +131,8 @@ function buildValidatedPayrollFields(
   const allowance = clampNumber(payload.allowance, 0, BLUEPRINT_LIMITS.MAX_COMPONENT);
   const teachingHours = clampNumber(payload.teachingHours, 0, BLUEPRINT_LIMITS.MAX_HOURS);
   const meetingHours = clampNumber(payload.meetingHours, 0, BLUEPRINT_LIMITS.MAX_HOURS);
+  const workHours = clampNumber(payload.workHours, 0, BLUEPRINT_LIMITS.MAX_HOURS);
+  const workRate = clampNumber(payload.workRate, 0, BLUEPRINT_LIMITS.MAX_RATE);
   const teachingRate = clampNumber(payload.teachingRate, 0, BLUEPRINT_LIMITS.MAX_RATE);
   const meetingRate = clampNumber(payload.meetingRate, 0, BLUEPRINT_LIMITS.MAX_RATE);
   const overtimePay = clampNumber(payload.overtimePay, 0, BLUEPRINT_LIMITS.MAX_COMPONENT);
@@ -139,6 +143,7 @@ function buildValidatedPayrollFields(
       allowance +
       teachingHours * teachingRate +
       meetingHours * meetingRate +
+      workHours * workRate +
       overtimePay +
       activityPay,
     0,
@@ -161,6 +166,8 @@ function buildValidatedPayrollFields(
     allowance,
     teachingHours,
     meetingHours,
+    workHours,
+    workRate,
     teachingRate,
     meetingRate,
     overtimePay,
@@ -300,6 +307,7 @@ function mapPayrollRow(row: any): PayrollRecord {
     role: row.role, employmentStatus: row.employment_status,
     baseSalary: Number(row.base_salary), allowance: Number(row.allowance),
     teachingHours: Number(row.teaching_hours), meetingHours: Number(row.meeting_hours),
+    workHours: Number(row.work_hours ?? 0), workRate: Number(row.work_rate ?? 0),
     teachingRate: Number(row.teaching_rate), meetingRate: Number(row.meeting_rate),
     overtimePay: Number(row.overtime_pay), activityPay: Number(row.activity_pay),
     totalPay: Number(row.total_pay), periodMonth: row.period_month,
@@ -386,7 +394,7 @@ function payrollToDb(v: ReturnType<typeof buildValidatedPayrollFields>, createdB
     employee_id: v.employeeId || null, recipient_email: v.recipientEmail || null,
     employee_name: v.employeeName, role: v.role, employment_status: v.employmentStatus,
     base_salary: v.baseSalary, allowance: v.allowance, teaching_hours: v.teachingHours,
-    meeting_hours: v.meetingHours, teaching_rate: v.teachingRate, meeting_rate: v.meetingRate,
+    meeting_hours: v.meetingHours, work_hours: v.workHours, work_rate: v.workRate, teaching_rate: v.teachingRate, meeting_rate: v.meetingRate,
     overtime_pay: v.overtimePay, activity_pay: v.activityPay, total_pay: v.totalPay,
     period_month: v.periodMonth, date_label: v.dateLabel, status: v.status,
     verification_code: v.verificationCode, drive_link: v.driveLink, created_by: createdBy,
@@ -525,6 +533,7 @@ export interface EmployeeInputPayload {
   position?: string;
   defaultBaseSalary: number;
   defaultAllowance: number;
+  hourlyRate: number;
 }
 
 function buildValidatedEmployeeFields(ownerId: string, payload: EmployeeInputPayload) {
@@ -538,6 +547,7 @@ function buildValidatedEmployeeFields(ownerId: string, payload: EmployeeInputPay
     position: (payload.position ?? '').trim().slice(0, BLUEPRINT_LIMITS.POSITION_MAX),
     defaultBaseSalary: isTetap ? clampNumber(payload.defaultBaseSalary, 0, BLUEPRINT_LIMITS.MAX_COMPONENT) : 0,
     defaultAllowance: clampNumber(payload.defaultAllowance, 0, BLUEPRINT_LIMITS.MAX_COMPONENT),
+    hourlyRate: payload.role === 'Karyawan' ? clampNumber(payload.hourlyRate, 0, BLUEPRINT_LIMITS.MAX_RATE) : 0,
   };
 }
 
@@ -562,6 +572,7 @@ export function subscribeToEmployees(
       position: row.position ?? '',
       defaultBaseSalary: Number(row.default_base_salary ?? 0),
       defaultAllowance: Number(row.default_allowance ?? 0),
+      hourlyRate: Number(row.hourly_rate ?? 0),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     })) as EmployeeRecipient[];
@@ -588,6 +599,7 @@ export async function createEmployeeRecipient(
     position: validated.position,
     default_base_salary: validated.defaultBaseSalary,
     default_allowance: validated.defaultAllowance,
+    hourly_rate: validated.hourlyRate,
     created_by: uid,
   }).select('*').single();
   if (error) throw new Error(`Gagal menambahkan pegawai: ${error.message}`);
@@ -601,7 +613,7 @@ export async function createEmployeeRecipient(
     id: data.id, ownerId: data.created_by ?? uid, fullName: data.full_name,
     email: data.email ?? '', role: data.role, employmentStatus: data.employment_status,
     position: data.position ?? '', defaultBaseSalary: Number(data.default_base_salary),
-    defaultAllowance: Number(data.default_allowance), createdAt: data.created_at, updatedAt: data.updated_at,
+    defaultAllowance: Number(data.default_allowance), hourlyRate: Number(data.hourly_rate ?? 0), createdAt: data.created_at, updatedAt: data.updated_at,
   };
 }
 
@@ -621,6 +633,7 @@ export async function updateEmployeeRecipient(
     position: validated.position,
     default_base_salary: validated.defaultBaseSalary,
     default_allowance: validated.defaultAllowance,
+    hourly_rate: validated.hourlyRate,
   }).eq('id', employeeId).select('*').single();
   if (error) throw new Error(`Gagal memperbarui pegawai: ${error.message}`);
   const { error: payrollError } = await supabase.from('payroll_records')
@@ -631,7 +644,7 @@ export async function updateEmployeeRecipient(
     id: data.id, ownerId: data.created_by ?? uid, fullName: data.full_name,
     email: data.email ?? '', role: data.role, employmentStatus: data.employment_status,
     position: data.position ?? '', defaultBaseSalary: Number(data.default_base_salary),
-    defaultAllowance: Number(data.default_allowance), createdAt: data.created_at, updatedAt: data.updated_at,
+    defaultAllowance: Number(data.default_allowance), hourlyRate: Number(data.hourly_rate ?? 0), createdAt: data.created_at, updatedAt: data.updated_at,
   };
 }
 
