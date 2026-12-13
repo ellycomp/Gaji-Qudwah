@@ -5,10 +5,10 @@
 alter table public.payroll_records
   add column if not exists issued_at timestamptz;
 
--- Untuk slip Lunas yang sudah ada sebelum fitur ini, gunakan created_at sebagai
--- tanggal penerbitan perkiraan agar masa tunggu tidak dimulai ulang.
+-- Slip Lunas lama diberi masa tenggang 25 hari sejak migrasi diaktifkan,
+-- agar data absensi lama tidak langsung terhapus karena tanggal historis.
 update public.payroll_records
-set issued_at = created_at
+set issued_at = now()
 where status = 'Lunas' and issued_at is null;
 
 create or replace function public.set_payroll_issued_at()
