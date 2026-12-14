@@ -6,7 +6,8 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
-    base: '/Gaji-Qudwah/',
+    // Custom domain serves the app from the domain root, not /Gaji-Qudwah/.
+    base: '/',
     plugins: [
       react(),
       tailwindcss(),
