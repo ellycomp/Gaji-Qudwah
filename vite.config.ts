@@ -6,8 +6,8 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
-    // GitHub Pages project URL: https://ellycomp.github.io/Gaji-Qudwah/
-    base: '/Gaji-Qudwah/',
+    // Custom domain: https://penggajian.sitqudwahsungairengit.sch.id/
+    base: '/',
     plugins: [
       react(),
       tailwindcss(),
