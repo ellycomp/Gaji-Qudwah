@@ -11,6 +11,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { HasilPerhitunganView } from './components/HasilPerhitunganView';
 import { HitungGajiView } from './components/HitungGajiView';
 import { LoginScreen } from './components/LoginScreen';
+import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { PegawaiView } from './components/PegawaiView';
 import { PengaturanView } from './components/PengaturanView';
 import { RiwayatView } from './components/RiwayatView';
@@ -112,6 +113,7 @@ function GajiKuApp() {
   const [preselectedEmployee, setPreselectedEmployee] =
     useState<EmployeeRecipient | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [showChangePassword, setShowChangePassword] = useState(false);
 
   const [employeeModal, setEmployeeModal] = useState<{
     isOpen: boolean;
@@ -596,7 +598,8 @@ function GajiKuApp() {
               </div>
             </div>
 
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
+              <button type="button" onClick={() => setShowChangePassword(true)} className="inline-flex items-center min-h-[40px] rounded-xl border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-semibold text-[#005EA4] hover:bg-[#EFF6FF] whitespace-nowrap">Ubah Password</button>
               <div className="hidden sm:block text-right">
                 <p className="text-[11px] text-[#005EA4] font-medium">
                   Slip Bulan Aktif
@@ -656,6 +659,7 @@ function GajiKuApp() {
             {toastMessage}
           </div>
         )}
+        {showChangePassword && <ChangePasswordModal onClose={() => setShowChangePassword(false)} onSuccess={showToast} />}
       </div>
     );
   }
@@ -744,13 +748,16 @@ function GajiKuApp() {
               </div>
             </div>
 
-            <div className="text-right shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="hidden sm:block text-right">
               <p className="text-[11px] text-[#005EA4] font-medium">
                 Total Bulan Ini
               </p>
               <p className="text-sm font-bold text-[#005EA4] tabular-nums">
                 {formatRupiah(currentMonthTotal)}
               </p>
+              </div>
+              <button type="button" onClick={() => setShowChangePassword(true)} className="inline-flex items-center min-h-[40px] rounded-xl border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-semibold text-[#005EA4] hover:bg-[#EFF6FF] whitespace-nowrap">Ubah Password</button>
             </div>
           </div>
         </header>
@@ -959,6 +966,8 @@ function GajiKuApp() {
         onClose={() => setAdminModal({ isOpen: false, editingAdmin: null })}
         onSave={handleSaveAdmin}
       />
+
+      {showChangePassword && <ChangePasswordModal onClose={() => setShowChangePassword(false)} onSuccess={showToast} />}
 
       {/* Feedback Toast */}
       {toastMessage && (
