@@ -6,9 +6,9 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
-    // Custom subdomain serves the app from the domain root.
-    // GitHub Pages custom domain: gaji.sitqudwahsungairengit.sch.id
-    base: '/',
+    // Relative asset paths support both the GitHub Pages project URL
+    // and the custom subdomain without rebuilding for each hostname.
+    base: './',
     plugins: [
       react(),
       tailwindcss(),
