@@ -6,9 +6,8 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
-    // Relative asset paths support both the GitHub Pages project URL
-    // and the custom subdomain without rebuilding for each hostname.
-    base: './',
+    // GitHub Pages project URL: https://ellycomp.github.io/Gaji-Qudwah/
+    base: '/Gaji-Qudwah/',
     plugins: [
       react(),
       tailwindcss(),
