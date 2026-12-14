@@ -35,6 +35,9 @@ jobs:
       - name: Build React web app
         run: npm run build
 
+      - name: Include custom domain CNAME
+        run: cp CNAME dist/CNAME
+
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
