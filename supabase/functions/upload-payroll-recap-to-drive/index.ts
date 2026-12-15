@@ -54,7 +54,22 @@ Deno.serve(async (req: Request) => {
       .eq("id", archiveId)
       .eq("owner_id", user.id)
       .maybeSingle();
-    if (archiveError || !archive) return json({ error: "Arsip rekap tidak ditemukan atau bukan milik akun ini." }, 404);
+    if (archiveError) {
+      console.error("Gagal mencari arsip rekap:", archiveError);
+      return json({
+        error: "Database gagal mencari arsip rekap.",
+        detail: archiveError.message,
+        code: archiveError.code ?? null,
+      }, 500);
+    }
+    if (!archive) {
+      console.error("Arsip rekap tidak ditemukan untuk upload:", { archiveId, ownerId: user.id });
+      return json({
+        error: "Arsip rekap tidak ditemukan untuk ID tersebut atau bukan milik akun ini.",
+        archiveId,
+        ownerId: user.id,
+      }, 404);
+    }
 
     const { data: pdfBlob, error: downloadError } = await admin.storage
       .from("payroll-recaps")
