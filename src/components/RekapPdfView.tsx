@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Archive, Download, RefreshCw, FileText } from 'lucide-react';
 import { formatPeriodMonthLong, formatRupiah } from '../types/payroll';
-import { downloadPayrollRecapArchive, loadPayrollRecapArchives, PayrollRecapArchive } from '../services/payrollService';
+import { downloadPayrollRecapArchive, loadPayrollRecapArchives } from '../services/payrollService';
+import type { PayrollRecapArchive } from '../services/payrollService';
 
 export const RekapPdfView: React.FC<{ onNotify: (message: string) => void }> = ({ onNotify }) => {
   const [items, setItems] = useState<PayrollRecapArchive[]>([]);
