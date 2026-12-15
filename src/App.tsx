@@ -41,6 +41,8 @@ import {
   updatePayrollElectronicSignatureMeta,
   updateSchoolProfile,
   updateTariffSettings,
+  loadPersonalPayrollSettings,
+  savePersonalPayrollSettings,
   verifyUserAccess,
 } from './services/payrollService';
 import {
@@ -104,6 +106,7 @@ function GajiKuApp() {
   }, [settings.logoDataUrl]);
   const [employees, setEmployees] = useState<EmployeeRecipient[]>([]);
   const [admins, setAdmins] = useState<AdminUser[]>([]);
+  const [personalPayrollSettings, setPersonalPayrollSettings] = useState<Record<string, Record<string, number>>>({});
   const [dataError, setDataError] = useState<Error | null>(null);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('beranda');
@@ -234,6 +237,12 @@ function GajiKuApp() {
         if (accessRole === 'admin') {
           await ensureInitialSetup(user.id, user.email, user.user_metadata?.full_name ?? user.user_metadata?.name);
           if (cancelled) return;
+          if ((user.email ?? '').trim().toLowerCase() === 'ellysumantri86@gmail.com') {
+            const personal = await loadPersonalPayrollSettings();
+            if (!cancelled) setPersonalPayrollSettings(personal);
+          } else {
+            setPersonalPayrollSettings({});
+          }
           unsubSettings = subscribeToSettings(
             user.id,
             (nextSettings) => setSettings(nextSettings),
@@ -868,6 +877,11 @@ function GajiKuApp() {
                 settings={settings}
                 admins={admins}
                 userEmail={user.email}
+                personalPayrollSettings={personalPayrollSettings}
+                onSavePersonalPayrollSettings={async (email, values) => {
+                  await savePersonalPayrollSettings(email, values);
+                  setPersonalPayrollSettings((current) => ({ ...current, [email]: values }));
+                }}
                 onSaveTariffs={async (m, h, r) => {
                   await updateTariffSettings(m, h, r);
                 }}
