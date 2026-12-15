@@ -842,7 +842,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
                 {canEditSummary ? (
                   <input aria-label="Edit honor mengajar" type="text" inputMode="numeric"
                     value={summaryTeachingOverride || formatNumberInput(summary.honorMengajar)}
-                    onChange={(e) => setSummaryTeachingOverride(formatNumberInput(Math.min(parseNumericInput(e.target.value), BLUEPRINT_LIMITS.MAX_COMPONENT)))}
+                    onChange={(e) => setSummaryTeachingOverride(e.target.value.replace(/[^0-9]/g, '').slice(0, 12))}
                     className="w-32 min-h-[36px] rounded-lg border border-[#8BB8E8] bg-white px-2 text-right text-sm font-semibold text-[#0B1C30] tabular-nums" />
                 ) : <span className="font-semibold text-[#0B1C30] tabular-nums shrink-0 whitespace-nowrap">{formatRupiah(summary.honorMengajar)}</span>}
               </div>
@@ -854,7 +854,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
                 {canEditSummary ? (
                   <input aria-label="Edit honor rapat" type="text" inputMode="numeric"
                     value={summaryMeetingOverride || formatNumberInput(summary.honorRapat)}
-                    onChange={(e) => setSummaryMeetingOverride(formatNumberInput(Math.min(parseNumericInput(e.target.value), BLUEPRINT_LIMITS.MAX_COMPONENT)))}
+                    onChange={(e) => setSummaryMeetingOverride(e.target.value.replace(/[^0-9]/g, '').slice(0, 12))}
                     className="w-32 min-h-[36px] rounded-lg border border-[#8BB8E8] bg-white px-2 text-right text-sm font-semibold text-[#0B1C30] tabular-nums" />
                 ) : <span className="font-semibold text-[#0B1C30] tabular-nums shrink-0 whitespace-nowrap">{formatRupiah(summary.honorRapat)}</span>}
               </div>
@@ -865,11 +865,11 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
                   <div className="flex flex-col gap-1 w-36">
                     <input aria-label="Edit gaji pokok" title="Gaji pokok" placeholder="Gaji pokok" type="text" inputMode="numeric"
                       value={summaryBaseOverride || formatNumberInput(summary.pokok)}
-                      onChange={(e) => setSummaryBaseOverride(formatNumberInput(Math.min(parseNumericInput(e.target.value), BLUEPRINT_LIMITS.MAX_COMPONENT)))}
+                      onChange={(e) => setSummaryBaseOverride(e.target.value.replace(/[^0-9]/g, '').slice(0, 12))}
                       className="w-full min-h-[32px] rounded-lg border border-[#8BB8E8] bg-white px-2 text-right text-xs font-semibold text-[#0B1C30] tabular-nums" />
                     <input aria-label="Edit tunjangan" title="Tunjangan" placeholder="Tunjangan" type="text" inputMode="numeric"
                       value={summaryAllowanceOverride || formatNumberInput(summary.tunjangan)}
-                      onChange={(e) => setSummaryAllowanceOverride(formatNumberInput(Math.min(parseNumericInput(e.target.value), BLUEPRINT_LIMITS.MAX_COMPONENT)))}
+                      onChange={(e) => setSummaryAllowanceOverride(e.target.value.replace(/[^0-9]/g, '').slice(0, 12))}
                       className="w-full min-h-[32px] rounded-lg border border-[#8BB8E8] bg-white px-2 text-right text-xs font-semibold text-[#0B1C30] tabular-nums" />
                   </div>
                 ) : <span className="font-semibold text-[#0B1C30] tabular-nums shrink-0 whitespace-nowrap">{formatRupiah(summary.pokok + summary.tunjangan)}</span>}
@@ -880,10 +880,10 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
                 {canEditSummary ? (
                   <div className="flex flex-col gap-1 w-36">
                     <input aria-label="Edit lembur" title="Lembur" type="text" inputMode="numeric" value={summaryOvertimeOverride || formatNumberInput(summary.lembur)}
-                      onChange={(e) => setSummaryOvertimeOverride(formatNumberInput(Math.min(parseNumericInput(e.target.value), BLUEPRINT_LIMITS.MAX_COMPONENT)))}
+                      onChange={(e) => setSummaryOvertimeOverride(e.target.value.replace(/[^0-9]/g, '').slice(0, 12))}
                       className="w-full min-h-[32px] rounded-lg border border-[#8BB8E8] bg-white px-2 text-right text-xs font-semibold text-[#0B1C30] tabular-nums" />
                     <input aria-label="Edit honor kegiatan" title="Honor kegiatan" type="text" inputMode="numeric" value={summaryActivityOverride || formatNumberInput(summary.kegiatan)}
-                      onChange={(e) => setSummaryActivityOverride(formatNumberInput(Math.min(parseNumericInput(e.target.value), BLUEPRINT_LIMITS.MAX_COMPONENT)))}
+                      onChange={(e) => setSummaryActivityOverride(e.target.value.replace(/[^0-9]/g, '').slice(0, 12))}
                       className="w-full min-h-[32px] rounded-lg border border-[#8BB8E8] bg-white px-2 text-right text-xs font-semibold text-[#0B1C30] tabular-nums" />
                   </div>
                 ) : <span className="font-semibold text-[#0B1C30] tabular-nums shrink-0 whitespace-nowrap">{formatRupiah(summary.lembur + summary.kegiatan)}</span>}
@@ -892,7 +892,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
                 <span className="text-[#404752]">Bonus</span>
                 {canEditSummary ? (
                   <input aria-label="Edit bonus" type="text" inputMode="numeric" value={summaryBonusOverride || formatNumberInput(summary.bonus)}
-                    onChange={(e) => setSummaryBonusOverride(formatNumberInput(Math.min(parseNumericInput(e.target.value), BLUEPRINT_LIMITS.MAX_COMPONENT)))}
+                    onChange={(e) => setSummaryBonusOverride(e.target.value.replace(/[^0-9]/g, '').slice(0, 12))}
                     className="w-32 min-h-[36px] rounded-lg border border-[#8BB8E8] bg-white px-2 text-right text-sm font-semibold text-[#0B1C30] tabular-nums" />
                 ) : <span className="font-semibold text-[#0B1C30] tabular-nums shrink-0 whitespace-nowrap">{formatRupiah(summary.bonus)}</span>}
               </div>
