@@ -24,6 +24,9 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
  const today = new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'});
  const [date,setDate]=useState(today);
  const [dateEnd,setDateEnd]=useState(today);
+ const isLockedDate = (value:string) => dateLocks.some(lock => lock.isActive && value >= lock.startDate && value <= lock.endDate);
+ const lockDescriptionForDate = (value:string) => dateLocks.find(lock => lock.isActive && value >= lock.startDate && value <= lock.endDate)?.description;
+
  const effectiveDates=useMemo(()=>{
   if(!isAdmin) return [date];
   if(!date||!dateEnd||dateEnd<date) return [];
