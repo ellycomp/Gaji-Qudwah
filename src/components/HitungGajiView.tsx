@@ -323,7 +323,8 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
         workHours: 0,
         workRate: 0,
         teachingRate: rateMengajar,
-        teachingDailyRate: isGuru ? rateHarian : 0,
+        // Tarif harian berlaku untuk guru (hari mengajar) dan karyawan (hari kerja).
+        teachingDailyRate: rateHarian,
         meetingRate: rateRapat,
         overtimePay: summary.lembur,
         activityPay: summary.kegiatan,
