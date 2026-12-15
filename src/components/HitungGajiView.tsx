@@ -3,7 +3,6 @@ import {
   CheckCircle2,
   GraduationCap,
   Link2,
-  Minus,
   Plus,
   ReceiptText,
   Save,
@@ -276,15 +275,6 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
         setTeachingHours(12);
       }
     }
-  };
-
-  const stepHours = (
-    setter: React.Dispatch<React.SetStateAction<number>>,
-    delta: number
-  ) => {
-    setter((prev) =>
-      Math.max(0, Math.min(BLUEPRINT_LIMITS.MAX_HOURS, prev + delta))
-    );
   };
 
   const handleCurrencyChange = (
