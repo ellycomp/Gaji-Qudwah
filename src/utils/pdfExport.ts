@@ -240,6 +240,7 @@ export async function downloadPayslipPdf(
     },
     { label: 'Honor Lembur', value: record.overtimePay },
     { label: 'Honor Kegiatan', value: record.activityPay },
+    { label: 'Bonus', value: record.bonusPay ?? 0 },
   ];
 
   rows.forEach((row) => {
