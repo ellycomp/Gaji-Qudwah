@@ -176,7 +176,7 @@ export const HasilPerhitunganView: React.FC<HasilPerhitunganViewProps> = ({
       `Gaji Pokok: ${formatRupiah(record.baseSalary)}`,
       `Tunjangan: ${formatRupiah(record.allowance)}`,
       `Honor Jam Pelajaran (${teachingUnitCount} jam): ${formatRupiah(teachingUnitCount * record.teachingRate)}`,
-      `Honor Harian (${teachingDays} hari): ${formatRupiah(teachingDays * teachingDailyRate)}`,
+      `${record.role === 'Karyawan' ? 'Honor Hari Kerja Karyawan' : 'Honor Hari Mengajar'} (${teachingDays} hari): ${formatRupiah(teachingDays * teachingDailyRate)}`,
       `Honor Rapat (${record.meetingHours} jam): ${formatRupiah(honorRapat)}`,
       `Honor Lembur: ${formatRupiah(record.overtimePay)}`,
       `Honor Kegiatan: ${formatRupiah(record.activityPay)}`,
@@ -534,9 +534,9 @@ export const HasilPerhitunganView: React.FC<HasilPerhitunganViewProps> = ({
 
               <div className="py-3.5 flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-sm text-[#404752]">Honor Mengajar</p>
+                  <p className="text-sm text-[#404752]">{record.role === 'Karyawan' ? 'Honor Jam Pelajaran & Hari Kerja' : 'Honor Mengajar'}</p>
                   <p className="text-xs text-[#707783] tabular-nums">
-                    {teachingUnitCount} jam × {formatRupiah(record.teachingRate)} + {teachingDays} hari × {formatRupiah(teachingDailyRate)}
+                    {teachingUnitCount} jam × {formatRupiah(record.teachingRate)} + {teachingDays} {record.role === 'Karyawan' ? 'hari kerja' : 'hari mengajar'} × {formatRupiah(teachingDailyRate)}
                   </p>
                 </div>
                 <span className="text-sm font-semibold text-[#0B1C30] tabular-nums">
