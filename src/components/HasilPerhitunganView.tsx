@@ -180,6 +180,7 @@ export const HasilPerhitunganView: React.FC<HasilPerhitunganViewProps> = ({
       `Honor Rapat (${record.meetingHours} jam): ${formatRupiah(honorRapat)}`,
       `Honor Lembur: ${formatRupiah(record.overtimePay)}`,
       `Honor Kegiatan: ${formatRupiah(record.activityPay)}`,
+      `Bonus: ${formatRupiah(record.bonusPay ?? 0)}`,
       '--------------------------------',
       `TOTAL DITERIMA: ${formatRupiah(record.totalPay)}`,
     ].join('\n');
@@ -567,6 +568,11 @@ export const HasilPerhitunganView: React.FC<HasilPerhitunganViewProps> = ({
                 <span className="text-sm font-semibold text-[#0B1C30] tabular-nums">
                   {formatRupiah(record.activityPay)}
                 </span>
+              </div>
+
+              <div className="py-3.5 flex items-center justify-between gap-3">
+                <span className="text-sm text-[#404752]">Bonus</span>
+                <span className="text-sm font-semibold text-[#0B1C30] tabular-nums">{formatRupiah(record.bonusPay ?? 0)}</span>
               </div>
 
               <div className="pt-4 flex items-center justify-between gap-3">
