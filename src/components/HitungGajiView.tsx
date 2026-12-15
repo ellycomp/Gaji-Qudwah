@@ -96,7 +96,6 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
   const [meetingHours, setMeetingHours] = useState(
     editingDraft?.meetingHours ?? 4
   );
-  const [workHours, setWorkHours] = useState(editingDraft?.workHours ?? 0);
   const [overtimeText, setOvertimeText] = useState(
     editingDraft ? formatNumberInput(editingDraft.overtimePay) : ''
   );
@@ -224,7 +223,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
     const honorRapat = meetingHours * rateRapat;
     const activeEmployee = employees.find((e) => e.id === selectedEmployeeId) || employees.find((e) => e.fullName.trim().toLowerCase() === employeeName.trim().toLowerCase());
     const workRate = role === 'Karyawan' ? (activeEmployee?.hourlyRate ?? editingDraft?.workRate ?? 0) : 0;
-    const honorJamKerja = workHours * workRate;
+    const honorJamKerja = 0;
     const lembur = parseNumericInput(overtimeText);
     const kegiatan = parseNumericInput(activityText);
     const bonus = parseNumericInput(bonusText);
@@ -238,7 +237,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
       honorMengajar,
       honorRapat,
       workRate,
-      workHours,
+      workHours: 0,
       honorJamKerja,
       lembur,
       kegiatan,
@@ -252,7 +251,6 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
     teachingHours,
     teachingDays,
     meetingHours,
-    workHours,
     employees,
     selectedEmployeeId,
     employeeName,
@@ -332,8 +330,8 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
         // Simpan jumlah hari hadir yang telah disetujui untuk Guru maupun Karyawan.
         teachingDays: summary.activeTeachingDays,
         meetingHours,
-        workHours: role === 'Karyawan' ? workHours : 0,
-        workRate: role === 'Karyawan' ? (matchedEmp?.hourlyRate ?? editingDraft?.workRate ?? 0) : 0,
+        workHours: 0,
+        workRate: 0,
         teachingRate: rateMengajar,
         teachingDailyRate: isGuru ? rateHarian : 0,
         meetingRate: rateRapat,
@@ -685,17 +683,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
                   </div>
                   <strong className="text-lg text-[#005EA4] tabular-nums">{teachingDays}</strong>
                 </div>
-                <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-[#CBD5E1] bg-white">
-                  <div className="flex flex-col min-w-0">
-                    <span className="text-sm font-medium text-[#0B1C30]">Jumlah Jam Kerja Karyawan</span>
-                    <span className="text-xs text-[#404752] tabular-nums">Tarif {formatRupiah(employees.find((e) => e.id === selectedEmployeeId)?.hourlyRate ?? editingDraft?.workRate ?? 0)} / jam</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button type="button" onClick={() => stepHours(setWorkHours, -1)} aria-label="Kurangi jam kerja" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#EFF4FF] text-[#005EA4]"><Minus className="w-4 h-4" /></button>
-                    <input type="number" min={0} max={BLUEPRINT_LIMITS.MAX_HOURS} value={workHours} onChange={(e) => setWorkHours(Math.max(0, Math.min(BLUEPRINT_LIMITS.MAX_HOURS, parseInt(e.target.value,10)||0)))} aria-label="Jumlah Jam Kerja Karyawan" className="w-12 text-center bg-transparent border-0 p-0 text-base font-semibold text-[#0B1C30] tabular-nums focus:ring-0 focus:outline-none" />
-                    <button type="button" onClick={() => stepHours(setWorkHours, 1)} aria-label="Tambah jam kerja" className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#005EA4] text-white"><Plus className="w-4 h-4" /></button>
-                  </div>
-                </div>
+
               </>
             )}
 
@@ -838,17 +826,6 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
                   {formatRupiah(summary.honorRapat)}
                 </span>
               </div>
-
-              {!isGuru && (
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#404752]">
-                    Honor Jam Kerja ({summary.workHours} jam × {formatRupiah(summary.workRate)})
-                  </span>
-                  <span className="font-semibold text-[#0B1C30] tabular-nums shrink-0 whitespace-nowrap">
-                    {formatRupiah(summary.honorJamKerja)}
-                  </span>
-                </div>
-              )}
 
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[#404752]">Gaji Pokok &amp; Tunjangan</span>
