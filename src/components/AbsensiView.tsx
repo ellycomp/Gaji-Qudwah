@@ -16,6 +16,10 @@ const KB_LESSONS = [
 ];
 const CLASSES = ['KB','SD Kelas 1','SD Kelas 2','SD Kelas 3','SD Kelas 4','SD Kelas 5','SD Kelas 6'];
 const DAYS = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+const SEMESTER_BREAK_START = '2026-12-17';
+const SEMESTER_BREAK_END = '2027-01-05';
+const isSemesterBreakDate = (value:string) => value >= SEMESTER_BREAK_START && value <= SEMESTER_BREAK_END;
+
 type AttendanceRow = {id:string; employee_email:string; employee_name:string; attendance_date:string; attendance_type:'jam_pelajaran'|'harian'; class_group:string|null; lesson_number:number|null; start_time:string|null; end_time:string|null; attendance_status:string; note:string; verification_status:string; verifier_email:string|null};
 interface Props { userEmail:string; userName:string; isAdmin:boolean; isVerifier:boolean; employees:EmployeeRecipient[]; }
 export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerifier,employees}) => {
@@ -30,7 +34,8 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
   const end=new Date(dateEnd+'T00:00:00Z');
   while(cursor<=end && result.length<93){
    const day=cursor.getUTCDay();
-   if(day>=1&&day<=5) result.push(cursor.toISOString().slice(0,10));
+   const dateValue=cursor.toISOString().slice(0,10);
+   if(day>=1&&day<=5&&!isSemesterBreakDate(dateValue)) result.push(dateValue);
    cursor.setUTCDate(cursor.getUTCDate()+1);
   }
   return result;
@@ -69,7 +74,8 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
   setBusy(true);setMessage('');
   const targets = isAdmin ? selectedPeople : [{email:userEmail.toLowerCase(),name:userName}];
   if(!targets.length){setMessage('Pilih minimal satu nama pegawai.');setBusy(false);return;}
-  if(!effectiveDates.length){setMessage('Tidak ada tanggal efektif Senin–Jumat pada rentang yang dipilih.');setBusy(false);return;}
+  if(!isAdmin && isSemesterBreakDate(date)){setMessage('Absensi dikunci selama libur semester, 17 Desember 2026 sampai 5 Januari 2027.');setBusy(false);return;}
+  if(!effectiveDates.length){setMessage('Tidak ada tanggal absensi yang dapat diisi. Tanggal 17 Desember 2026 sampai 5 Januari 2027 dikunci karena libur semester.');setBusy(false);return;}
   if(isAdmin && dateEnd<date){setMessage('Tanggal akhir tidak boleh lebih awal dari tanggal mulai.');setBusy(false);return;}
   if(isAdmin && (new Date(dateEnd+'T00:00:00Z').getTime()-new Date(date+'T00:00:00Z').getTime())/86400000>92){setMessage('Rentang tanggal maksimal 93 hari.');setBusy(false);return;}
   const lessonsToSubmit = isAdmin ? selectedLessons : [lesson];
@@ -120,6 +126,7 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
    <h3 className="font-semibold flex items-center gap-2"><CalendarDays className="w-5 h-5 text-[#005EA4]"/> Isi Absensi</h3>
    {isAdmin && people.length>0 && <div className="flex flex-col gap-2"><div className="flex items-center justify-between gap-2"><span className="text-sm font-medium">Nama pegawai (dapat memilih lebih dari satu)</span><span className="text-xs text-[#64748B]">{selectedPeople.length} dipilih</span></div><div className="flex gap-2"><button type="button" onClick={()=>setSelectedEmails(people.map(p=>p.email.toLowerCase()))} className="rounded-lg border px-3 py-2 text-xs font-semibold">Pilih Semua</button><button type="button" onClick={()=>setSelectedEmails([])} className="rounded-lg border px-3 py-2 text-xs font-semibold">Hapus Pilihan</button></div><div className="max-h-56 overflow-y-auto rounded-xl border p-2 grid grid-cols-1 sm:grid-cols-2 gap-2">{people.map(p=>{const email=p.email.toLowerCase();const checked=selectedEmails.includes(email);return <label key={email} className={`flex items-center gap-2 rounded-lg border p-3 cursor-pointer ${checked?'border-[#005EA4] bg-[#D3E4FF]':'border-[#E2E8F0] bg-white'}`}><input type="checkbox" checked={checked} onChange={e=>setSelectedEmails(current=>e.target.checked?[...current,email]:current.filter(value=>value!==email))}/><span className="text-sm">{p.name}</span></label>;})}</div></div>}
    {isAdmin ? <div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><label className="text-sm flex flex-col gap-1">Tanggal mulai<input type="date" value={date} onChange={e=>setDate(e.target.value)} className="min-h-11 border rounded-xl px-3"/></label><label className="text-sm flex flex-col gap-1">Tanggal akhir<input type="date" min={date} value={dateEnd} onChange={e=>setDateEnd(e.target.value)} className="min-h-11 border rounded-xl px-3"/></label><p className="sm:col-span-2 rounded-xl bg-blue-50 p-3 text-xs text-blue-800">Admin dapat mengisi beberapa hari sekaligus. Sistem otomatis hanya memilih Senin–Jumat dan melewati Sabtu–Minggu. {effectiveDates.length} hari efektif terpilih{effectiveDates.length>0?`: ${effectiveDates[0]} s.d. ${effectiveDates[effectiveDates.length-1]}`:'.'}</p></div> : <label className="text-sm flex flex-col gap-1">Tanggal<input type="date" value={date} onChange={e=>setDate(e.target.value)} className="min-h-11 border rounded-xl px-3"/></label>}
+  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><strong>Libur semester:</strong> 17 Desember 2026–5 Januari 2027. Pengisian absensi pada rentang tanggal ini dikunci. Admin yang memilih rentang tanggal melintasi libur akan otomatis melewati tanggal yang dikunci.</div>
    <div className="grid grid-cols-2 gap-2">
     <button type="button" onClick={()=>setType('jam_pelajaran')} className={`rounded-xl p-3 border text-sm font-semibold ${type==='jam_pelajaran'?'bg-[#D3E4FF] border-[#005EA4]':'bg-white'}`}>Per Jam Pelajaran</button>
     <button type="button" onClick={()=>setType('harian')} className={`rounded-xl p-3 border text-sm font-semibold ${type==='harian'?'bg-[#D3E4FF] border-[#005EA4]':'bg-white'}`}>Per Hari Kerja</button>
