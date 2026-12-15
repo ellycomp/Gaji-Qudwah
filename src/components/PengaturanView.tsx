@@ -22,6 +22,7 @@ import {
 } from '../types/payroll';
 import { normalizeEmail } from '../services/payrollService';
 import { SignatureUploader } from './SignatureUploader';
+import type { AttendanceDateLock } from '../services/payrollService';
 
 interface PengaturanViewProps {
   settings: SchoolSettings;
@@ -41,6 +42,9 @@ interface PengaturanViewProps {
   onDeleteAdmin: (adminEmail: string) => Promise<void>;
   onSignOut: () => Promise<void>;
   onNotify: (message: string) => void;
+  attendanceDateLocks?: AttendanceDateLock[];
+  onSaveAttendanceDateLock?: (input: { id?: string; startDate: string; endDate: string; description: string; isActive: boolean }) => Promise<void>;
+  onDeleteAttendanceDateLock?: (id: string) => Promise<void>;
 }
 
 export const PengaturanView: React.FC<PengaturanViewProps> = ({
@@ -54,6 +58,9 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
   onDeleteAdmin,
   onSignOut,
   onNotify,
+  attendanceDateLocks = [],
+  onSaveAttendanceDateLock,
+  onDeleteAttendanceDateLock,
 }) => {
   const [rateMengajarText, setRateMengajarText] = useState(
     formatNumberInput(settings.rateMengajar)
@@ -80,6 +87,13 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
     null
   );
   const [busyAdminEmail, setBusyAdminEmail] = useState<string | null>(null);
+  const [lockStartDate, setLockStartDate] = useState('');
+  const [lockEndDate, setLockEndDate] = useState('');
+  const [lockDescription, setLockDescription] = useState('');
+  const [editingLockId, setEditingLockId] = useState<string | null>(null);
+  const [savingDateLock, setSavingDateLock] = useState(false);
+  const canManageDateLocks = normalizedCurrentEmail === BOOTSTRAP_ADMIN_EMAIL;
+
 
   const normalizedCurrentEmail = normalizeEmail(userEmail);
 
@@ -163,6 +177,44 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
           Konfigurasi tarif honorarium, profil sekolah PDF, dan daftar admin terdaftar
         </p>
       </div>
+
+      {canManageDateLocks && (
+        <section className="bg-white rounded-2xl p-5 shadow-[0_2px_12px_rgba(11,28,48,0.06)] flex flex-col gap-4">
+          <div>
+            <h3 className="text-base font-semibold text-[#0B1C30]">Pengaturan Kunci Tanggal Absensi</h3>
+            <p className="text-xs text-[#64748B] mt-1">Tentukan rentang tanggal yang tidak boleh digunakan untuk mengirim absensi, beserta keterangannya. Pengaturan ini berlaku untuk guru, karyawan, dan admin.</p>
+          </div>
+          <form className="grid grid-cols-1 sm:grid-cols-2 gap-3" onSubmit={async (e) => {
+            e.preventDefault();
+            if (!onSaveAttendanceDateLock) return;
+            setSavingDateLock(true);
+            try {
+              await onSaveAttendanceDateLock({ id: editingLockId ?? undefined, startDate: lockStartDate, endDate: lockEndDate, description: lockDescription, isActive: true });
+              setLockStartDate(''); setLockEndDate(''); setLockDescription(''); setEditingLockId(null);
+              onNotify('Pengaturan kunci tanggal berhasil disimpan.');
+            } catch (err) { onNotify(err instanceof Error ? err.message : 'Gagal menyimpan kunci tanggal.'); }
+            finally { setSavingDateLock(false); }
+          }}>
+            <label className="text-xs font-medium text-[#404752] flex flex-col gap-1">Tanggal mulai<input required type="date" value={lockStartDate} onChange={e=>setLockStartDate(e.target.value)} className="min-h-11 border border-[#CBD5E1] rounded-xl px-3 text-sm"/></label>
+            <label className="text-xs font-medium text-[#404752] flex flex-col gap-1">Tanggal akhir<input required type="date" min={lockStartDate || undefined} value={lockEndDate} onChange={e=>setLockEndDate(e.target.value)} className="min-h-11 border border-[#CBD5E1] rounded-xl px-3 text-sm"/></label>
+            <label className="sm:col-span-2 text-xs font-medium text-[#404752] flex flex-col gap-1">Keterangan<textarea required rows={2} maxLength={250} value={lockDescription} onChange={e=>setLockDescription(e.target.value)} placeholder="Contoh: Libur semester, libur nasional, atau kegiatan sekolah" className="border border-[#CBD5E1] rounded-xl p-3 text-sm"/></label>
+            <div className="sm:col-span-2 flex flex-wrap gap-2">
+              <button disabled={savingDateLock} className="min-h-11 rounded-xl bg-[#005EA4] text-white px-4 text-sm font-semibold disabled:opacity-60">{savingDateLock ? 'Menyimpan...' : editingLockId ? 'Simpan Perubahan' : 'Tambah Kunci Tanggal'}</button>
+              {editingLockId && <button type="button" onClick={()=>{setEditingLockId(null);setLockStartDate('');setLockEndDate('');setLockDescription('');}} className="min-h-11 rounded-xl border px-4 text-sm">Batal Edit</button>}
+            </div>
+          </form>
+          <div className="border-t pt-3 flex flex-col gap-2">
+            <h4 className="text-sm font-semibold text-[#0B1C30]">Daftar Tanggal yang Dikunci</h4>
+            {attendanceDateLocks.length===0 ? <p className="text-xs text-[#64748B]">Belum ada tanggal yang dikunci.</p> : attendanceDateLocks.map(lock=><div key={lock.id} className="rounded-xl border border-[#E2E8F0] p-3 flex flex-col sm:flex-row sm:items-center gap-2">
+              <div className="flex-1 min-w-0"><p className="text-sm font-semibold text-[#0B1C30]">{lock.description}</p><p className="text-xs text-[#64748B]">{lock.startDate} s.d. {lock.endDate} · {lock.isActive?'Aktif':'Nonaktif'}</p></div>
+              <div className="flex gap-2">
+                <button type="button" onClick={()=>{setEditingLockId(lock.id);setLockStartDate(lock.startDate);setLockEndDate(lock.endDate);setLockDescription(lock.description);}} className="rounded-lg border px-3 py-2 text-xs font-semibold">Edit</button>
+                <button type="button" onClick={async()=>{if(!window.confirm('Hapus pengaturan kunci tanggal ini?'))return;try{await onDeleteAttendanceDateLock?.(lock.id);onNotify('Kunci tanggal berhasil dihapus.');}catch(err){onNotify(err instanceof Error?err.message:'Gagal menghapus kunci tanggal.');}}} className="rounded-lg border border-red-200 text-red-600 px-3 py-2 text-xs font-semibold">Hapus</button>
+              </div>
+            </div>)}
+          </div>
+        </section>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left column: Tarif + Admin Access Management */}
