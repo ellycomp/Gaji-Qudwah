@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, BadgeCheck, ExternalLink, FileCheck2, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { SCHOOL_LOGO_DATA_URL } from '../assets/schoolLogo';
-import { getPayrollRecapVerification, PayrollRecapVerification } from '../services/payrollService';
+import { getPayrollRecapVerification } from '../services/payrollService';
+import type { PayrollRecapVerification } from '../services/payrollService';
 import { formatPeriodMonthLong, formatRupiah } from '../types/payroll';
 
 export const VerifyRecapView: React.FC<{ verificationCode: string; onExitVerify: () => void }> = ({ verificationCode, onExitVerify }) => {
