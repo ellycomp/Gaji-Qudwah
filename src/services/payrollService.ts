@@ -413,7 +413,7 @@ function payrollToDb(v: ReturnType<typeof buildValidatedPayrollFields>, createdB
     employee_name: v.employeeName, role: v.role, employment_status: v.employmentStatus,
     base_salary: v.baseSalary, allowance: v.allowance, teaching_hours: v.teachingHours, teaching_mode: v.teachingMode, teaching_days: v.teachingDays,
     meeting_hours: v.meetingHours, work_hours: v.workHours, work_rate: v.workRate, teaching_rate: v.teachingRate, teaching_daily_rate: v.teachingDailyRate, meeting_rate: v.meetingRate,
-    overtime_pay: v.overtimePay, activity_pay: v.activityPay, total_pay: v.totalPay,
+    overtime_pay: v.overtimePay, activity_pay: v.activityPay, bonus_pay: v.bonusPay, total_pay: v.totalPay,
     period_month: v.periodMonth, date_label: v.dateLabel, status: v.status,
     verification_code: v.verificationCode, drive_link: v.driveLink, created_by: createdBy,
   };
