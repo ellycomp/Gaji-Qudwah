@@ -40,6 +40,7 @@ export interface PayrollRecord {
   workRate?: number;
   overtimePay: number;
   activityPay: number;
+  bonusPay?: number;
   totalPay: number;
   periodMonth: string; // YYYY-MM
   dateLabel: string;
