@@ -880,7 +880,7 @@ function GajiKuApp() {
                 onSelectRecord={(rec) => setSelectedRecordId(rec.id)}
                 onNotify={showToast}
                 onSaveMonthlyRecap={async (monthKey, monthRecords) => {
-                  const pdf = downloadMonthlyRecapPdf(monthKey, monthRecords, settings, true);
+                  const pdf = await downloadMonthlyRecapPdf(monthKey, monthRecords, settings, true);
                   const totalPay = monthRecords.reduce((sum, item) => sum + item.totalPay, 0);
                   await savePayrollRecapArchive({ periodMonth: monthKey, pdf, employeeCount: monthRecords.length, totalPay });
                 }}
