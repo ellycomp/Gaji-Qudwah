@@ -906,3 +906,68 @@ export async function deleteAttendanceDateLock(id: string): Promise<void> {
   const { error } = await supabase.from('attendance_date_locks').delete().eq('id', id);
   if (error) throw new Error(`Gagal menghapus kunci tanggal: ${error.message}`);
 }
+
+
+export interface PayrollRecapArchive {
+  id: string;
+  periodMonth: string;
+  fileName: string;
+  filePath: string;
+  employeeCount: number;
+  totalPay: number;
+  createdAt: string;
+}
+
+export async function savePayrollRecapArchive(input: {
+  periodMonth: string;
+  pdf: Blob;
+  employeeCount: number;
+  totalPay: number;
+}): Promise<void> {
+  const { data: userResult, error: userError } = await supabase.auth.getUser();
+  const user = userResult.user;
+  if (userError || !user) throw new Error('Sesi login tidak ditemukan.');
+  if ((user.email ?? '').toLowerCase() !== 'ellysumantri86@gmail.com') {
+    throw new Error('Hanya Admin Utama yang dapat menyimpan arsip rekap PDF.');
+  }
+  const safePeriod = input.periodMonth.replace(/[^0-9-]/g, '');
+  const fileName = `Rekap_Gaji_Bulanan_${safePeriod}_${Date.now()}.pdf`;
+  const filePath = `${user.id}/${safePeriod}/${fileName}`;
+  const { error: uploadError } = await supabase.storage.from('payroll-recaps')
+    .upload(filePath, input.pdf, { contentType: 'application/pdf', upsert: false });
+  if (uploadError) throw new Error(`Gagal mengunggah PDF rekap: ${uploadError.message}`);
+  const { error: insertError } = await supabase.from('payroll_recap_archives').insert({
+    owner_id: user.id,
+    period_month: safePeriod,
+    file_path: filePath,
+    file_name: fileName,
+    employee_count: input.employeeCount,
+    total_pay: input.totalPay,
+  });
+  if (insertError) {
+    await supabase.storage.from('payroll-recaps').remove([filePath]);
+    throw new Error(`PDF terunggah tetapi metadata arsip gagal disimpan: ${insertError.message}`);
+  }
+}
+
+export async function loadPayrollRecapArchives(): Promise<PayrollRecapArchive[]> {
+  const { data, error } = await supabase.from('payroll_recap_archives')
+    .select('id, period_month, file_name, file_path, employee_count, total_pay, created_at')
+    .order('created_at', { ascending: false });
+  if (error) throw new Error(`Gagal memuat arsip rekap PDF: ${error.message}`);
+  return (data ?? []).map((row: any) => ({
+    id: row.id,
+    periodMonth: row.period_month,
+    fileName: row.file_name,
+    filePath: row.file_path,
+    employeeCount: Number(row.employee_count ?? 0),
+    totalPay: Number(row.total_pay ?? 0),
+    createdAt: row.created_at,
+  }));
+}
+
+export async function downloadPayrollRecapArchive(filePath: string): Promise<Blob> {
+  const { data, error } = await supabase.storage.from('payroll-recaps').download(filePath);
+  if (error || !data) throw new Error(`Gagal mengunduh arsip PDF: ${error?.message ?? 'File tidak ditemukan'}`);
+  return data;
+}
