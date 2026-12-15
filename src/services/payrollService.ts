@@ -117,6 +117,7 @@ export interface PayrollInputPayload {
   meetingRate: number;
   overtimePay: number;
   activityPay: number;
+  bonusPay?: number;
   periodMonth: string;
   dateLabel: string;
   status: SlipStatus;
@@ -143,6 +144,7 @@ function buildValidatedPayrollFields(
   const meetingRate = clampNumber(payload.meetingRate, 0, BLUEPRINT_LIMITS.MAX_RATE);
   const overtimePay = clampNumber(payload.overtimePay, 0, BLUEPRINT_LIMITS.MAX_COMPONENT);
   const activityPay = clampNumber(payload.activityPay, 0, BLUEPRINT_LIMITS.MAX_COMPONENT);
+  const bonusPay = clampNumber(payload.bonusPay ?? 0, 0, BLUEPRINT_LIMITS.MAX_COMPONENT);
 
   const totalPay = clampNumber(
     baseSalary +
@@ -151,7 +153,8 @@ function buildValidatedPayrollFields(
       meetingHours * meetingRate +
       workHours * workRate +
       overtimePay +
-      activityPay,
+      activityPay +
+      bonusPay,
     0,
     BLUEPRINT_LIMITS.MAX_TOTAL
   );
@@ -181,6 +184,7 @@ function buildValidatedPayrollFields(
     meetingRate,
     overtimePay,
     activityPay,
+    bonusPay,
     totalPay,
     periodMonth: sanitizePeriodMonth(payload.periodMonth),
     dateLabel: sanitizeString(payload.dateLabel, BLUEPRINT_LIMITS.DATE_LABEL_MAX, 'Hari Ini'),
@@ -320,7 +324,7 @@ function mapPayrollRow(row: any): PayrollRecord {
     teachingHours: Number(row.teaching_hours), teachingMode: row.teaching_mode === 'harian' ? 'harian' : 'jam_pelajaran', teachingDays: Number(row.teaching_days ?? 0), meetingHours: Number(row.meeting_hours),
     workHours: Number(row.work_hours ?? 0), workRate: Number(row.work_rate ?? 0),
     teachingRate: Number(row.teaching_rate), teachingDailyRate: Number(row.teaching_daily_rate ?? 0), meetingRate: Number(row.meeting_rate),
-    overtimePay: Number(row.overtime_pay), activityPay: Number(row.activity_pay),
+    overtimePay: Number(row.overtime_pay), activityPay: Number(row.activity_pay), bonusPay: Number(row.bonus_pay ?? 0),
     totalPay: Number(row.total_pay), periodMonth: row.period_month,
     dateLabel: row.date_label, status: row.status,
     verificationCode: row.verification_code ?? '', driveLink: row.drive_link ?? '',
