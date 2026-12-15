@@ -16,11 +16,8 @@ Deno.serve(async (req: Request) => {
     const url = Deno.env.get("SUPABASE_URL")!;
     const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
     const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const clientId = Deno.env.get("GOOGLE_CLIENT_ID")!;
-    const clientSecret = Deno.env.get("GOOGLE_CLIENT_SECRET")!;
-    const refreshToken = Deno.env.get("GOOGLE_REFRESH_TOKEN")!;
-    if (![url, anon, service, clientId, clientSecret, refreshToken].every(Boolean)) {
-      return json({ error: "Secret Supabase atau Google OAuth belum lengkap." }, 500);
+    if (![url, anon, service].every(Boolean)) {
+      return json({ error: "Secret Supabase belum lengkap." }, 500);
     }
     const authorization = req.headers.get("Authorization");
     if (!authorization) return json({ error: "Sesi login tidak ditemukan." }, 401);
@@ -37,6 +34,12 @@ Deno.serve(async (req: Request) => {
       .select("id, owner_id, drive_link").eq("id", archiveId).eq("owner_id", user.id).maybeSingle();
     if (archiveError || !archive) return json({ error: "Arsip tidak ditemukan." }, 404);
     if (archive.drive_link) {
+      const clientId = Deno.env.get("GOOGLE_CLIENT_ID")!;
+      const clientSecret = Deno.env.get("GOOGLE_CLIENT_SECRET")!;
+      const refreshToken = Deno.env.get("GOOGLE_REFRESH_TOKEN")!;
+      if (![clientId, clientSecret, refreshToken].every(Boolean)) {
+        return json({ error: "Secret Google OAuth belum lengkap untuk menghapus salinan Drive." }, 500);
+      }
       const match = archive.drive_link.match(/[-\w]{20,}/);
       if (match?.[0]) {
         const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
