@@ -852,3 +852,57 @@ export async function savePersonalPayrollSettings(
   }, { onConflict: 'target_email' });
   if (error) throw new Error(`Gagal menyimpan pengaturan gaji khusus: ${error.message}`);
 }
+
+
+export interface AttendanceDateLock {
+  id: string;
+  startDate: string;
+  endDate: string;
+  description: string;
+  isActive: boolean;
+}
+
+export async function loadAttendanceDateLocks(): Promise<AttendanceDateLock[]> {
+  const { data, error } = await supabase
+    .from('attendance_date_locks')
+    .select('id, start_date, end_date, description, is_active')
+    .order('start_date', { ascending: false });
+  if (error) throw new Error(`Gagal memuat pengaturan kunci tanggal: ${error.message}`);
+  return (data ?? []).map((row: any) => ({
+    id: row.id,
+    startDate: row.start_date,
+    endDate: row.end_date,
+    description: row.description,
+    isActive: row.is_active,
+  }));
+}
+
+export async function saveAttendanceDateLock(input: {
+  id?: string;
+  startDate: string;
+  endDate: string;
+  description: string;
+  isActive: boolean;
+}): Promise<void> {
+  if (!input.startDate || !input.endDate || input.endDate < input.startDate) {
+    throw new Error('Rentang tanggal kunci tidak valid.');
+  }
+  if (!input.description.trim()) throw new Error('Keterangan wajib diisi.');
+  const values = {
+    start_date: input.startDate,
+    end_date: input.endDate,
+    description: input.description.trim(),
+    is_active: input.isActive,
+    updated_at: new Date().toISOString(),
+  };
+  const query = input.id
+    ? supabase.from('attendance_date_locks').update(values).eq('id', input.id)
+    : supabase.from('attendance_date_locks').insert({ ...values, created_by: (await supabase.auth.getUser()).data.user?.id });
+  const { error } = await query;
+  if (error) throw new Error(`Gagal menyimpan kunci tanggal: ${error.message}`);
+}
+
+export async function deleteAttendanceDateLock(id: string): Promise<void> {
+  const { error } = await supabase.from('attendance_date_locks').delete().eq('id', id);
+  if (error) throw new Error(`Gagal menghapus kunci tanggal: ${error.message}`);
+}
