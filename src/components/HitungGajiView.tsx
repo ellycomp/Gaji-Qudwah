@@ -103,6 +103,9 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
   const [activityText, setActivityText] = useState(
     editingDraft ? formatNumberInput(editingDraft.activityPay) : ''
   );
+  const [bonusText, setBonusText] = useState(
+    editingDraft ? formatNumberInput(editingDraft.bonusPay ?? 0) : ''
+  );
 
   const [attendanceLoading, setAttendanceLoading] = useState(false);
   const [attendanceMessage, setAttendanceMessage] = useState('');
@@ -224,7 +227,8 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
     const honorJamKerja = workHours * workRate;
     const lembur = parseNumericInput(overtimeText);
     const kegiatan = parseNumericInput(activityText);
-    const total = pokok + tunjangan + honorMengajar + honorRapat + honorJamKerja + lembur + kegiatan;
+    const bonus = parseNumericInput(bonusText);
+    const total = pokok + tunjangan + honorMengajar + honorRapat + honorJamKerja + lembur + kegiatan + bonus;
 
     return {
       pokok,
@@ -238,6 +242,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
       honorJamKerja,
       lembur,
       kegiatan,
+      bonus,
       total,
     };
   }, [
@@ -255,6 +260,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
     editingDraft?.workRate,
     overtimeText,
     activityText,
+    bonusText,
     rateMengajar,
     rateHarian,
     rateRapat,
@@ -333,6 +339,7 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
         meetingRate: rateRapat,
         overtimePay: summary.lembur,
         activityPay: summary.kegiatan,
+        bonusPay: summary.bonus,
         periodMonth,
         dateLabel: formatTodayDateLabel(),
         status: targetStatus,
@@ -757,6 +764,16 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
                   />
                 </div>
               </label>
+              <label className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[#404752]">Bonus</span>
+                  <span className="text-xs text-[#707783]">Opsional · berlaku untuk semua pegawai</span>
+                </div>
+                <div className="relative flex items-center">
+                  <span className="text-sm font-semibold text-[#707783] absolute left-3.5 pointer-events-none">Rp</span>
+                  <input type="text" inputMode="numeric" value={bonusText} placeholder="0" onChange={(e) => handleCurrencyChange(e.target.value, setBonusText)} className="w-full min-h-[48px] pl-10 pr-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm text-[#0B1C30] tabular-nums focus:border-[#005EA4] focus:ring-1 focus:ring-[#005EA4] focus:outline-none" />
+                </div>
+              </label>
             </div>
 
             {/* Optional Google Drive Slip Link for QR Code */}
@@ -842,9 +859,11 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
 
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[#404752]">Lembur &amp; Kegiatan</span>
-                <span className="font-semibold text-[#0B1C30] tabular-nums shrink-0 whitespace-nowrap">
-                  {formatRupiah(summary.lembur + summary.kegiatan)}
-                </span>
+                <span className="font-semibold text-[#0B1C30] tabular-nums shrink-0 whitespace-nowrap">{formatRupiah(summary.lembur + summary.kegiatan)}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#404752]">Bonus</span>
+                <span className="font-semibold text-[#0B1C30] tabular-nums shrink-0 whitespace-nowrap">{formatRupiah(summary.bonus)}</span>
               </div>
             </div>
 
