@@ -958,7 +958,7 @@ export async function savePayrollRecapArchive(input: {
   const { error: uploadError } = await supabase.storage.from('payroll-recaps')
     .upload(filePath, input.pdf, { contentType: 'application/pdf', upsert: false });
   if (uploadError) throw new Error(`Gagal mengunggah PDF rekap: ${uploadError.message}`);
-  const { error: insertError } = await supabase.from('payroll_recap_archives').insert({
+  const { data: archive, error: insertError } = await supabase.from('payroll_recap_archives').insert({
     owner_id: user.id,
     period_month: safePeriod,
     file_path: filePath,
@@ -969,10 +969,19 @@ export async function savePayrollRecapArchive(input: {
     signatory_name: input.signatoryName,
     signatory_niy: input.signatoryNiy,
     signed_at: input.signedAt,
-  });
-  if (insertError) {
+  }).select('id').single();
+  if (insertError || !archive) {
     await supabase.storage.from('payroll-recaps').remove([filePath]);
-    throw new Error(`PDF terunggah tetapi metadata arsip gagal disimpan: ${insertError.message}`);
+    throw new Error(`PDF terunggah tetapi metadata arsip gagal disimpan: ${insertError?.message ?? 'ID arsip tidak ditemukan'}`);
+  }
+
+  // Setelah arsip aman di Supabase, unggah otomatis salinannya ke folder Google Drive.
+  const { data: driveResult, error: driveError } = await supabase.functions.invoke('upload-payroll-recap-to-drive', {
+    body: { archiveId: archive.id },
+  });
+  if (driveError || !driveResult?.success || !driveResult?.driveLink) {
+    const reason = driveResult?.error || driveError?.message || 'Respons upload Google Drive tidak valid.';
+    throw new Error(`Arsip PDF sudah tersimpan di Supabase, tetapi unggah otomatis ke Google Drive gagal: ${reason}`);
   }
 }
 
