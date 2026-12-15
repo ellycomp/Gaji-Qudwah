@@ -111,3 +111,58 @@ export function exportDrawnSignatureCanvas(canvas: HTMLCanvasElement): string {
   }
   return dataUrl;
 }
+
+
+/**
+ * QR TTE untuk rekap bulanan. Payload membawa identitas dokumen, ringkasan,
+ * penanda tangan, dan hash SHA-256 agar isi yang ditandatangani dapat dikenali.
+ */
+export async function generatePayrollRecapSignatureQrDataUrl(params: {
+  schoolName: string;
+  periodMonth: string;
+  employeeCount: number;
+  totalPay: number;
+  signatoryName: string;
+  signatoryNiy: string;
+  signedAt: string;
+  manualSignatureUrl?: string;
+}): Promise<string> {
+  const canonicalPayload = [
+    'GAJIKU-REKAP-PDF-V1',
+    params.schoolName,
+    params.periodMonth,
+    String(params.employeeCount),
+    String(Math.round(params.totalPay)),
+    params.signatoryName,
+    params.signatoryNiy,
+    params.signedAt,
+  ].join('|');
+  const signatureMaterial = `${canonicalPayload}|${params.manualSignatureUrl?.trim() || 'TANPA-GAMBAR-TANDA-TANGAN'}`;
+  let signatureHash = 'HASH-TIDAK-TERSEDIA';
+  try {
+    if (!globalThis.crypto?.subtle) throw new Error('Web Crypto tidak tersedia');
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(signatureMaterial));
+    signatureHash = Array.from(new Uint8Array(digest)).map(byte => byte.toString(16).padStart(2, '0')).join('');
+  } catch {
+    // QR tetap dapat dibuat; hash diberi penanda jika browser tidak mendukung SHA-256.
+  }
+  const payload = {
+    jenis: 'Tanda Tangan Elektronik Rekap Gaji',
+    aplikasi: 'GajiKu Sekolah',
+    sekolah: params.schoolName,
+    periode: params.periodMonth,
+    jumlahPegawai: params.employeeCount,
+    totalGaji: Math.round(params.totalPay),
+    penandatangan: params.signatoryName,
+    niy: params.signatoryNiy,
+    tanggalTandaTangan: params.signedAt,
+    algoritmaHash: 'SHA-256',
+    hashDokumen: signatureHash,
+  };
+  return QRCode.toDataURL(JSON.stringify(payload), {
+    width: 480,
+    margin: 2,
+    errorCorrectionLevel: 'H',
+    color: { dark: '#0B1C30', light: '#FFFFFF' },
+  });
+}
