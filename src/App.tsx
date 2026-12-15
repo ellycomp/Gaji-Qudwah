@@ -17,6 +17,7 @@ import { PengaturanView } from './components/PengaturanView';
 import { RiwayatView } from './components/RiwayatView';
 import { RekapPdfView } from './components/RekapPdfView';
 import { VerifySlipView } from './components/VerifySlipView';
+import { VerifyRecapView } from './components/VerifyRecapView';
 import { supabase } from './lib/supabase';
 import { downloadMonthlyRecapPdf } from './utils/pdfExport';
 import {
@@ -546,6 +547,10 @@ function GajiKuApp() {
   };
 
   // Public QR Verification View (accessible directly via ?verify=CODE or in-app button)
+  if (verifyCode?.startsWith('REKAP-')) {
+    return <VerifyRecapView verificationCode={verifyCode} onExitVerify={exitVerifyPage} />;
+  }
+
   if (verifyCode) {
     return (
       <VerifySlipView
