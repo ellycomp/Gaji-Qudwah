@@ -23,6 +23,9 @@ import {
   createEmployeeRecipient,
   createPayrollRecord,
   deleteAdminUser,
+  deleteAttendanceDateLock,
+  loadAttendanceDateLocks,
+  saveAttendanceDateLock,
   deleteEmployeeRecipient,
   deletePayrollRecord,
   EmployeeInputPayload,
@@ -104,6 +107,7 @@ function GajiKuApp() {
   }, [settings.logoDataUrl]);
   const [employees, setEmployees] = useState<EmployeeRecipient[]>([]);
   const [admins, setAdmins] = useState<AdminUser[]>([]);
+  const [attendanceDateLocks, setAttendanceDateLocks] = useState<import('./services/payrollService').AttendanceDateLock[]>([]);
   const [dataError, setDataError] = useState<Error | null>(null);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('beranda');
@@ -220,6 +224,7 @@ function GajiKuApp() {
       setRecords([]);
       setEmployees([]);
       setAdmins([]);
+      setAttendanceDateLocks([]);
       return;
     }
 
@@ -231,6 +236,8 @@ function GajiKuApp() {
 
     const init = async () => {
       try {
+        const dateLocks = await loadAttendanceDateLocks();
+        if (!cancelled) setAttendanceDateLocks(dateLocks);
         if (accessRole === 'admin') {
           await ensureInitialSetup(user.id, user.email, user.user_metadata?.full_name ?? user.user_metadata?.name);
           if (cancelled) return;
@@ -625,7 +632,7 @@ function GajiKuApp() {
         <main className="flex-1 px-4 md:px-8 py-6">
           <div className="max-w-5xl mx-auto">
             {memberShowAttendance ? (
-              <AbsensiView userEmail={user.email || ''} userName={memberName} isAdmin={false} isVerifier={user.email?.toLowerCase()==='yudistiraelisabakti@gmail.com'} employees={[]} />
+              <AbsensiView userEmail={user.email || ''} userName={memberName} isAdmin={false} isVerifier={user.email?.toLowerCase()==='yudistiraelisabakti@gmail.com'} employees={[]} dateLocks={attendanceDateLocks} />
             ) : selectedRecord ? (
               <HasilPerhitunganView
                 record={selectedRecord}
@@ -868,6 +875,15 @@ function GajiKuApp() {
                 settings={settings}
                 admins={admins}
                 userEmail={user.email}
+                attendanceDateLocks={attendanceDateLocks}
+                onSaveAttendanceDateLock={async (input) => {
+                  await saveAttendanceDateLock(input);
+                  setAttendanceDateLocks(await loadAttendanceDateLocks());
+                }}
+                onDeleteAttendanceDateLock={async (id) => {
+                  await deleteAttendanceDateLock(id);
+                  setAttendanceDateLocks(await loadAttendanceDateLocks());
+                }}
                 onSaveTariffs={async (m, h, r) => {
                   await updateTariffSettings(m, h, r);
                 }}
