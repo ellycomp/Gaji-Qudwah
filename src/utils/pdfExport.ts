@@ -362,6 +362,7 @@ export function downloadMonthlyRecapPdf(
         honorMengajar: acc.honorMengajar + honorMengajar,
         honorRapat: acc.honorRapat + honorRapat,
         lemburKegiatan: acc.lemburKegiatan + lemburKegiatan,
+        bonusPay: acc.bonusPay + (r.bonusPay ?? 0),
         totalPay: acc.totalPay + r.totalPay,
         guruCount: acc.guruCount + (r.role === 'Guru' ? 1 : 0),
         karyawanCount: acc.karyawanCount + (r.role === 'Karyawan' ? 1 : 0),
@@ -375,6 +376,7 @@ export function downloadMonthlyRecapPdf(
       honorMengajar: 0,
       honorRapat: 0,
       lemburKegiatan: 0,
+      bonusPay: 0,
       totalPay: 0,
       guruCount: 0,
       karyawanCount: 0,
@@ -386,15 +388,16 @@ export function downloadMonthlyRecapPdf(
   // Column definitions summing to 269mm
   const cols = [
     { key: 'no', label: 'No', width: 9, align: 'center' as const },
-    { key: 'name', label: 'Nama Pegawai', width: 49, align: 'left' as const },
-    { key: 'status', label: 'Status', width: 28, align: 'left' as const },
-    { key: 'base', label: 'Gaji Pokok', width: 27, align: 'right' as const },
-    { key: 'allow', label: 'Tunjangan', width: 25, align: 'right' as const },
-    { key: 'teach', label: 'H. Mengajar', width: 26, align: 'right' as const },
-    { key: 'meet', label: 'H. Rapat', width: 23, align: 'right' as const },
-    { key: 'extra', label: 'Lembur & Keg.', width: 28, align: 'right' as const },
-    { key: 'total', label: 'Total Gaji', width: 32, align: 'right' as const },
-    { key: 'ket', label: 'Ket.', width: 22, align: 'center' as const },
+    { key: 'name', label: 'Nama Pegawai', width: 45, align: 'left' as const },
+    { key: 'status', label: 'Status', width: 25, align: 'left' as const },
+    { key: 'base', label: 'Gaji Pokok', width: 24, align: 'right' as const },
+    { key: 'allow', label: 'Tunjangan', width: 22, align: 'right' as const },
+    { key: 'teach', label: 'H. Mengajar', width: 23, align: 'right' as const },
+    { key: 'meet', label: 'H. Rapat', width: 20, align: 'right' as const },
+    { key: 'extra', label: 'Lembur & Keg.', width: 24, align: 'right' as const },
+    { key: 'bonus', label: 'Bonus', width: 24, align: 'right' as const },
+    { key: 'total', label: 'Total Gaji', width: 30, align: 'right' as const },
+    { key: 'ket', label: 'Ket.', width: 18, align: 'center' as const },
   ];
 
   const colPositions: number[] = [];
@@ -511,6 +514,7 @@ export function downloadMonthlyRecapPdf(
     const honorMengajar = rec.teachingHours * rec.teachingRate;
     const honorRapat = rec.meetingHours * rec.meetingRate;
     const lemburKegiatan = rec.overtimePay + rec.activityPay;
+    const bonusPay = rec.bonusPay ?? 0;
 
     if (index % 2 === 1) {
       doc.setFillColor(248, 250, 252);
@@ -565,9 +569,13 @@ export function downloadMonthlyRecapPdf(
       align: 'right',
     });
 
+    doc.text(formatRupiah(bonusPay), colPositions[8] + cols[8].width - 2, textY, {
+      align: 'right',
+    });
+
     // Total
     doc.setFont('helvetica', 'bold');
-    doc.text(formatRupiah(rec.totalPay), colPositions[8] + cols[8].width - 2, textY, {
+    doc.text(formatRupiah(rec.totalPay), colPositions[9] + cols[9].width - 2, textY, {
       align: 'right',
     });
 
@@ -577,7 +585,7 @@ export function downloadMonthlyRecapPdf(
       rec.status === 'Lunas' ? 110 : 76,
       rec.status === 'Lunas' ? 28 : 0
     );
-    doc.text(rec.status, colPositions[9] + cols[9].width / 2, textY, {
+    doc.text(rec.status, colPositions[10] + cols[10].width / 2, textY, {
       align: 'center',
     });
 
@@ -622,7 +630,10 @@ export function downloadMonthlyRecapPdf(
     align: 'right',
   });
   doc.setFontSize(9);
-  doc.text(formatRupiah(totals.totalPay), colPositions[8] + cols[8].width - 2, totalTextY, {
+  doc.text(formatRupiah(totals.bonusPay), colPositions[8] + cols[8].width - 2, totalTextY, {
+    align: 'right',
+  });
+  doc.text(formatRupiah(totals.totalPay), colPositions[9] + cols[9].width - 2, totalTextY, {
     align: 'right',
   });
 
