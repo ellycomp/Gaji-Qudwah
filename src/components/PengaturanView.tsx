@@ -93,10 +93,9 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
   const [lockIsActive, setLockIsActive] = useState(true);
   const [editingLockId, setEditingLockId] = useState<string | null>(null);
   const [savingDateLock, setSavingDateLock] = useState(false);
-  const canManageDateLocks = normalizedCurrentEmail === BOOTSTRAP_ADMIN_EMAIL;
-
 
   const normalizedCurrentEmail = normalizeEmail(userEmail);
+  const canManageDateLocks = normalizedCurrentEmail === BOOTSTRAP_ADMIN_EMAIL;
 
 
   useEffect(() => {
