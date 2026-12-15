@@ -221,7 +221,7 @@ export async function downloadPayslipPdf(
     },
     ...(teachingDays > 0 || teachingDailyRate > 0
       ? [{
-          label: 'Honor Hari Mengajar',
+          label: record.role === 'Karyawan' ? 'Honor Hari Kerja Karyawan' : 'Honor Hari Mengajar',
           sub: `${teachingDays} hari x ${formatRupiah(teachingDailyRate)}`,
           value: honorHarian,
         }]
