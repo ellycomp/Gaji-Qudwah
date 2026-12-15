@@ -90,6 +90,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
   const [lockStartDate, setLockStartDate] = useState('');
   const [lockEndDate, setLockEndDate] = useState('');
   const [lockDescription, setLockDescription] = useState('');
+  const [lockIsActive, setLockIsActive] = useState(true);
   const [editingLockId, setEditingLockId] = useState<string | null>(null);
   const [savingDateLock, setSavingDateLock] = useState(false);
   const canManageDateLocks = normalizedCurrentEmail === BOOTSTRAP_ADMIN_EMAIL;
@@ -189,8 +190,8 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
             if (!onSaveAttendanceDateLock) return;
             setSavingDateLock(true);
             try {
-              await onSaveAttendanceDateLock({ id: editingLockId ?? undefined, startDate: lockStartDate, endDate: lockEndDate, description: lockDescription, isActive: true });
-              setLockStartDate(''); setLockEndDate(''); setLockDescription(''); setEditingLockId(null);
+              await onSaveAttendanceDateLock({ id: editingLockId ?? undefined, startDate: lockStartDate, endDate: lockEndDate, description: lockDescription, isActive: lockIsActive });
+              setLockStartDate(''); setLockEndDate(''); setLockDescription(''); setLockIsActive(true); setEditingLockId(null);
               onNotify('Pengaturan kunci tanggal berhasil disimpan.');
             } catch (err) { onNotify(err instanceof Error ? err.message : 'Gagal menyimpan kunci tanggal.'); }
             finally { setSavingDateLock(false); }
@@ -198,9 +199,10 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
             <label className="text-xs font-medium text-[#404752] flex flex-col gap-1">Tanggal mulai<input required type="date" value={lockStartDate} onChange={e=>setLockStartDate(e.target.value)} className="min-h-11 border border-[#CBD5E1] rounded-xl px-3 text-sm"/></label>
             <label className="text-xs font-medium text-[#404752] flex flex-col gap-1">Tanggal akhir<input required type="date" min={lockStartDate || undefined} value={lockEndDate} onChange={e=>setLockEndDate(e.target.value)} className="min-h-11 border border-[#CBD5E1] rounded-xl px-3 text-sm"/></label>
             <label className="sm:col-span-2 text-xs font-medium text-[#404752] flex flex-col gap-1">Keterangan<textarea required rows={2} maxLength={250} value={lockDescription} onChange={e=>setLockDescription(e.target.value)} placeholder="Contoh: Libur semester, libur nasional, atau kegiatan sekolah" className="border border-[#CBD5E1] rounded-xl p-3 text-sm"/></label>
+            <label className="sm:col-span-2 flex items-center gap-2 text-sm text-[#404752]"><input type="checkbox" checked={lockIsActive} onChange={e=>setLockIsActive(e.target.checked)} className="w-4 h-4"/> Aktifkan penguncian tanggal ini</label>
             <div className="sm:col-span-2 flex flex-wrap gap-2">
               <button disabled={savingDateLock} className="min-h-11 rounded-xl bg-[#005EA4] text-white px-4 text-sm font-semibold disabled:opacity-60">{savingDateLock ? 'Menyimpan...' : editingLockId ? 'Simpan Perubahan' : 'Tambah Kunci Tanggal'}</button>
-              {editingLockId && <button type="button" onClick={()=>{setEditingLockId(null);setLockStartDate('');setLockEndDate('');setLockDescription('');}} className="min-h-11 rounded-xl border px-4 text-sm">Batal Edit</button>}
+              {editingLockId && <button type="button" onClick={()=>{setEditingLockId(null);setLockStartDate('');setLockEndDate('');setLockDescription('');setLockIsActive(true);}} className="min-h-11 rounded-xl border px-4 text-sm">Batal Edit</button>}
             </div>
           </form>
           <div className="border-t pt-3 flex flex-col gap-2">
@@ -208,7 +210,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
             {attendanceDateLocks.length===0 ? <p className="text-xs text-[#64748B]">Belum ada tanggal yang dikunci.</p> : attendanceDateLocks.map(lock=><div key={lock.id} className="rounded-xl border border-[#E2E8F0] p-3 flex flex-col sm:flex-row sm:items-center gap-2">
               <div className="flex-1 min-w-0"><p className="text-sm font-semibold text-[#0B1C30]">{lock.description}</p><p className="text-xs text-[#64748B]">{lock.startDate} s.d. {lock.endDate} · {lock.isActive?'Aktif':'Nonaktif'}</p></div>
               <div className="flex gap-2">
-                <button type="button" onClick={()=>{setEditingLockId(lock.id);setLockStartDate(lock.startDate);setLockEndDate(lock.endDate);setLockDescription(lock.description);}} className="rounded-lg border px-3 py-2 text-xs font-semibold">Edit</button>
+                <button type="button" onClick={()=>{setEditingLockId(lock.id);setLockStartDate(lock.startDate);setLockEndDate(lock.endDate);setLockDescription(lock.description);setLockIsActive(lock.isActive);}} className="rounded-lg border px-3 py-2 text-xs font-semibold">Edit</button>
                 <button type="button" onClick={async()=>{if(!window.confirm('Hapus pengaturan kunci tanggal ini?'))return;try{await onDeleteAttendanceDateLock?.(lock.id);onNotify('Kunci tanggal berhasil dihapus.');}catch(err){onNotify(err instanceof Error?err.message:'Gagal menghapus kunci tanggal.');}}} className="rounded-lg border border-red-200 text-red-600 px-3 py-2 text-xs font-semibold">Hapus</button>
               </div>
             </div>)}
