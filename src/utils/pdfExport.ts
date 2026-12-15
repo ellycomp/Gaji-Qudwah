@@ -336,8 +336,21 @@ export async function downloadPayslipPdf(
 export function downloadMonthlyRecapPdf(
   periodMonth: string,
   records: PayrollRecord[],
-  settings: SchoolSettings
-): void {
+  settings: SchoolSettings,
+  returnBlob?: false
+): void;
+export function downloadMonthlyRecapPdf(
+  periodMonth: string,
+  records: PayrollRecord[],
+  settings: SchoolSettings,
+  returnBlob: true
+): Blob;
+export function downloadMonthlyRecapPdf(
+  periodMonth: string,
+  records: PayrollRecord[],
+  settings: SchoolSettings,
+  returnBlob = false
+): void | Blob {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth(); // 297
   const pageHeight = doc.internal.pageSize.getHeight(); // 210
@@ -671,5 +684,6 @@ export function downloadMonthlyRecapPdf(
   const safeSchool = schoolName
     .replace(/[^a-zA-Z0-9]+/g, '_')
     .replace(/^_|_$/g, '');
+  if (returnBlob) return doc.output('blob');
   doc.save(`Rekap_Gaji_Bulanan_${periodMonth}_${safeSchool || 'Sekolah'}.pdf`);
 }
