@@ -81,19 +81,17 @@ export const RiwayatView: React.FC<RiwayatViewProps> = ({
     }
   };
 
-  const handleDownloadMonthRecap = (monthKey: string) => {
+  const handleDownloadMonthRecap = async (monthKey: string) => {
     const monthRecords = records.filter((r) => r.periodMonth === monthKey);
     if (monthRecords.length === 0) {
       onNotify('Tidak ada data gaji pada bulan tersebut');
       return;
     }
     try {
-      downloadMonthlyRecapPdf(monthKey, monthRecords, settings);
-      onNotify(
-        `Rekap bulanan ${formatPeriodMonthLong(monthKey)} PDF berhasil diunduh`
-      );
-    } catch {
-      onNotify('Gagal membuat rekap bulanan PDF');
+      await downloadMonthlyRecapPdf(monthKey, monthRecords, settings);
+      onNotify(`Rekap bulanan ${formatPeriodMonthLong(monthKey)} PDF berhasil diunduh`);
+    } catch (error) {
+      onNotify(error instanceof Error ? `Gagal membuat rekap PDF: ${error.message}` : 'Gagal membuat rekap bulanan PDF');
     }
   };
 
@@ -234,7 +232,7 @@ export const RiwayatView: React.FC<RiwayatViewProps> = ({
 
                   {!readOnlyMemberMode && (
                     <div className="flex items-center gap-2">
-                      <button type="button" onClick={() => handleDownloadMonthRecap(monthKey)} className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl bg-white text-[#005EA4] border border-[#CBD5E1] text-xs font-semibold hover:bg-[#EAF1FF] whitespace-nowrap">
+                      <button type="button" onClick={() => void handleDownloadMonthRecap(monthKey)} className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl bg-white text-[#005EA4] border border-[#CBD5E1] text-xs font-semibold hover:bg-[#EAF1FF] whitespace-nowrap">
                         <FileDown className="w-3.5 h-3.5 shrink-0" /><span>Unduh PDF</span>
                       </button>
                       {onSaveMonthlyRecap && <button type="button" onClick={() => void handleSaveMonthRecap(monthKey)} className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl bg-[#005EA4] text-white text-xs font-semibold hover:opacity-95 whitespace-nowrap">
