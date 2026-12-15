@@ -915,6 +915,25 @@ export interface PayrollRecapArchive {
   filePath: string;
   employeeCount: number;
   totalPay: number;
+  verificationCode: string;
+  driveLink?: string;
+  signatoryName?: string;
+  signatoryNiy?: string;
+  signedAt?: string;
+  createdAt: string;
+}
+
+export interface PayrollRecapVerification {
+  verificationCode: string;
+  periodMonth: string;
+  schoolName: string;
+  employeeCount: number;
+  totalPay: number;
+  fileName: string;
+  driveLink?: string;
+  signatoryName?: string;
+  signatoryNiy?: string;
+  signedAt?: string;
   createdAt: string;
 }
 
@@ -923,6 +942,9 @@ export async function savePayrollRecapArchive(input: {
   pdf: Blob;
   employeeCount: number;
   totalPay: number;
+  signatoryName: string;
+  signatoryNiy: string;
+  signedAt: string;
 }): Promise<void> {
   const { data: userResult, error: userError } = await supabase.auth.getUser();
   const user = userResult.user;
@@ -943,6 +965,10 @@ export async function savePayrollRecapArchive(input: {
     file_name: fileName,
     employee_count: input.employeeCount,
     total_pay: input.totalPay,
+    verification_code: `REKAP-${safePeriod.replace(/[^0-9]/g, '')}`,
+    signatory_name: input.signatoryName,
+    signatory_niy: input.signatoryNiy,
+    signed_at: input.signedAt,
   });
   if (insertError) {
     await supabase.storage.from('payroll-recaps').remove([filePath]);
@@ -952,7 +978,7 @@ export async function savePayrollRecapArchive(input: {
 
 export async function loadPayrollRecapArchives(): Promise<PayrollRecapArchive[]> {
   const { data, error } = await supabase.from('payroll_recap_archives')
-    .select('id, period_month, file_name, file_path, employee_count, total_pay, created_at')
+    .select('id, period_month, file_name, file_path, employee_count, total_pay, verification_code, drive_link, signatory_name, signatory_niy, signed_at, created_at')
     .order('created_at', { ascending: false });
   if (error) throw new Error(`Gagal memuat arsip rekap PDF: ${error.message}`);
   return (data ?? []).map((row: any) => ({
@@ -962,6 +988,11 @@ export async function loadPayrollRecapArchives(): Promise<PayrollRecapArchive[]>
     filePath: row.file_path,
     employeeCount: Number(row.employee_count ?? 0),
     totalPay: Number(row.total_pay ?? 0),
+    verificationCode: row.verification_code ?? `REKAP-${String(row.period_month).replace(/[^0-9]/g, '')}`,
+    driveLink: row.drive_link ?? '',
+    signatoryName: row.signatory_name ?? '',
+    signatoryNiy: row.signatory_niy ?? '',
+    signedAt: row.signed_at ?? '',
     createdAt: row.created_at,
   }));
 }
@@ -970,4 +1001,42 @@ export async function downloadPayrollRecapArchive(filePath: string): Promise<Blo
   const { data, error } = await supabase.storage.from('payroll-recaps').download(filePath);
   if (error || !data) throw new Error(`Gagal mengunduh arsip PDF: ${error?.message ?? 'File tidak ditemukan'}`);
   return data;
+}
+
+
+export async function getPayrollRecapVerification(code: string): Promise<PayrollRecapVerification | null> {
+  const cleanCode = code.trim().toUpperCase();
+  if (!/^REKAP-[0-9]{6}$/.test(cleanCode)) return null;
+  const { data, error } = await supabase.rpc('verify_payroll_recap', { p_code: cleanCode });
+  if (error) throw new Error(`Gagal memverifikasi rekap gaji: ${error.message}`);
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) return null;
+  return {
+    verificationCode: row.verification_code,
+    periodMonth: row.period_month,
+    schoolName: row.school_name || 'SIT Qudwah Sungai Rengit',
+    employeeCount: Number(row.employee_count ?? 0),
+    totalPay: Number(row.total_pay ?? 0),
+    fileName: row.file_name,
+    driveLink: row.drive_link || '',
+    signatoryName: row.signatory_name || '',
+    signatoryNiy: row.signatory_niy || '',
+    signedAt: row.signed_at || '',
+    createdAt: row.created_at,
+  };
+}
+
+export async function updatePayrollRecapDriveLink(id: string, driveLink: string): Promise<void> {
+  const { data: userResult, error: userError } = await supabase.auth.getUser();
+  const user = userResult.user;
+  if (userError || !user || (user.email ?? '').toLowerCase() !== 'ellysumantri86@gmail.com') {
+    throw new Error('Hanya Admin Utama yang dapat mengubah tautan Google Drive arsip rekap.');
+  }
+  const cleanLink = driveLink.trim();
+  if (cleanLink && !/^https:\/\/(drive\.google\.com|docs\.google\.com)\//i.test(cleanLink)) {
+    throw new Error('Masukkan tautan Google Drive yang valid.');
+  }
+  const { error } = await supabase.from('payroll_recap_archives')
+    .update({ drive_link: cleanLink || null }).eq('id', id);
+  if (error) throw new Error(`Gagal menyimpan tautan Google Drive: ${error.message}`);
 }
