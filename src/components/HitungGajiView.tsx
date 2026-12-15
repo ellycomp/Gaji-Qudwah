@@ -104,6 +104,15 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
   const [bonusText, setBonusText] = useState(
     editingDraft ? formatNumberInput(editingDraft.bonusPay ?? 0) : ''
   );
+  // Override nominal pada Ringkasan Sementara khusus Admin Utama dan Bendahara Umum.
+  const [summaryTeachingOverride, setSummaryTeachingOverride] = useState('');
+  const [summaryMeetingOverride, setSummaryMeetingOverride] = useState('');
+  const [summaryBaseOverride, setSummaryBaseOverride] = useState('');
+  const [summaryAllowanceOverride, setSummaryAllowanceOverride] = useState('');
+  const [summaryOvertimeOverride, setSummaryOvertimeOverride] = useState('');
+  const [summaryActivityOverride, setSummaryActivityOverride] = useState('');
+  const [summaryBonusOverride, setSummaryBonusOverride] = useState('');
+
 
   const [attendanceLoading, setAttendanceLoading] = useState(false);
   const [attendanceMessage, setAttendanceMessage] = useState('');
@@ -213,19 +222,29 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
   const rateHarian = settings.rateHarian;
   const rateRapat = settings.rateRapat;
 
+  const resolvedRecipientEmail = normalizeEmail(
+    recipientEmail || employees.find((e) => e.id === selectedEmployeeId)?.email
+  );
+  const canEditSummary = resolvedRecipientEmail === 'ellysumantri86@gmail.com'
+    || resolvedRecipientEmail === 'umilailasari@gmail.com';
+  const summaryOverrideValue = (text: string, fallback: number) =>
+    text.trim() === '' ? fallback : parseNumericInput(text);
+
   const summary = useMemo(() => {
-    const pokok = isBaseSalaryActive ? parseNumericInput(baseSalaryText) : 0;
-    const tunjangan = parseNumericInput(allowanceText);
+    const originalPokok = isBaseSalaryActive ? parseNumericInput(baseSalaryText) : 0;
+    const originalTunjangan = parseNumericInput(allowanceText);
+    const pokok = summaryOverrideValue(summaryBaseOverride, originalPokok);
+    const tunjangan = summaryOverrideValue(summaryAllowanceOverride, originalTunjangan);
     const activeTeachingHours = teachingHours;
     const activeTeachingDays = teachingDays;
-    const honorMengajar = activeTeachingHours * rateMengajar + activeTeachingDays * rateHarian;
-    const honorRapat = meetingHours * rateRapat;
+    const honorMengajar = summaryOverrideValue(summaryTeachingOverride, activeTeachingHours * rateMengajar + activeTeachingDays * rateHarian);
+    const honorRapat = summaryOverrideValue(summaryMeetingOverride, meetingHours * rateRapat);
     const activeEmployee = employees.find((e) => e.id === selectedEmployeeId) || employees.find((e) => e.fullName.trim().toLowerCase() === employeeName.trim().toLowerCase());
     const workRate = role === 'Karyawan' ? (activeEmployee?.hourlyRate ?? editingDraft?.workRate ?? 0) : 0;
     const honorJamKerja = 0;
-    const lembur = parseNumericInput(overtimeText);
-    const kegiatan = parseNumericInput(activityText);
-    const bonus = parseNumericInput(bonusText);
+    const lembur = summaryOverrideValue(summaryOvertimeOverride, parseNumericInput(overtimeText));
+    const kegiatan = summaryOverrideValue(summaryActivityOverride, parseNumericInput(activityText));
+    const bonus = summaryOverrideValue(summaryBonusOverride, parseNumericInput(bonusText));
     const total = pokok + tunjangan + honorMengajar + honorRapat + honorJamKerja + lembur + kegiatan + bonus;
 
     return {
@@ -258,6 +277,13 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
     overtimeText,
     activityText,
     bonusText,
+    summaryTeachingOverride,
+    summaryMeetingOverride,
+    summaryBaseOverride,
+    summaryAllowanceOverride,
+    summaryOvertimeOverride,
+    summaryActivityOverride,
+    summaryBonusOverride,
     rateMengajar,
     rateHarian,
     rateRapat,
@@ -322,10 +348,16 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
         meetingHours,
         workHours: 0,
         workRate: 0,
-        teachingRate: rateMengajar,
-        // Tarif harian berlaku untuk guru (hari mengajar) dan karyawan (hari kerja).
-        teachingDailyRate: rateHarian,
-        meetingRate: rateRapat,
+        teachingRate: canEditSummary && summaryTeachingOverride.trim() !== ''
+          ? (summary.activeTeachingHours > 0 && summary.activeTeachingDays === 0 ? summary.honorMengajar / summary.activeTeachingHours : 0)
+          : rateMengajar,
+        // Saat nominal honor mengajar diubah, simpan tarif efektif agar slip PDF konsisten.
+        teachingDailyRate: canEditSummary && summaryTeachingOverride.trim() !== ''
+          ? (summary.activeTeachingDays > 0 ? summary.honorMengajar / summary.activeTeachingDays : rateHarian)
+          : rateHarian,
+        meetingRate: canEditSummary && summaryMeetingOverride.trim() !== '' && meetingHours > 0
+          ? summary.honorRapat / meetingHours
+          : rateRapat,
         overtimePay: summary.lembur,
         activityPay: summary.kegiatan,
         bonusPay: summary.bonus,
@@ -804,34 +836,62 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
                 <span className="text-[#404752]">
                   {'Honor Mengajar (' + summary.activeTeachingHours + ' jam × ' + formatRupiah(rateMengajar) + ' + ' + summary.activeTeachingDays + ' hari × ' + formatRupiah(rateHarian) + ')'}
                 </span>
-                <span className="font-semibold text-[#0B1C30] tabular-nums shrink-0 whitespace-nowrap">
-                  {formatRupiah(summary.honorMengajar)}
-                </span>
+                {canEditSummary ? (
+                  <input aria-label="Edit honor mengajar" type="text" inputMode="numeric"
+                    value={summaryTeachingOverride || formatNumberInput(summary.honorMengajar)}
+                    onChange={(e) => setSummaryTeachingOverride(formatNumberInput(Math.min(parseNumericInput(e.target.value), BLUEPRINT_LIMITS.MAX_COMPONENT)))}
+                    className="w-32 min-h-[36px] rounded-lg border border-[#8BB8E8] bg-white px-2 text-right text-sm font-semibold text-[#0B1C30] tabular-nums" />
+                ) : <span className="font-semibold text-[#0B1C30] tabular-nums shrink-0 whitespace-nowrap">{formatRupiah(summary.honorMengajar)}</span>}
               </div>
 
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[#404752]">
                   Honor Rapat ({(meetingHours * 60).toFixed(0)} menit × {formatRupiah(rateRapat)} / 60)
                 </span>
-                <span className="font-semibold text-[#0B1C30] tabular-nums shrink-0 whitespace-nowrap">
-                  {formatRupiah(summary.honorRapat)}
-                </span>
+                {canEditSummary ? (
+                  <input aria-label="Edit honor rapat" type="text" inputMode="numeric"
+                    value={summaryMeetingOverride || formatNumberInput(summary.honorRapat)}
+                    onChange={(e) => setSummaryMeetingOverride(formatNumberInput(Math.min(parseNumericInput(e.target.value), BLUEPRINT_LIMITS.MAX_COMPONENT)))}
+                    className="w-32 min-h-[36px] rounded-lg border border-[#8BB8E8] bg-white px-2 text-right text-sm font-semibold text-[#0B1C30] tabular-nums" />
+                ) : <span className="font-semibold text-[#0B1C30] tabular-nums shrink-0 whitespace-nowrap">{formatRupiah(summary.honorRapat)}</span>}
               </div>
 
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[#404752]">Gaji Pokok &amp; Tunjangan</span>
-                <span className="font-semibold text-[#0B1C30] tabular-nums shrink-0 whitespace-nowrap">
-                  {formatRupiah(summary.pokok + summary.tunjangan)}
-                </span>
+                {canEditSummary ? (
+                  <div className="flex flex-col gap-1 w-36">
+                    <input aria-label="Edit gaji pokok" title="Gaji pokok" type="text" inputMode="numeric"
+                      value={summaryBaseOverride || formatNumberInput(summary.pokok)}
+                      onChange={(e) => setSummaryBaseOverride(formatNumberInput(Math.min(parseNumericInput(e.target.value), BLUEPRINT_LIMITS.MAX_COMPONENT)))}
+                      className="w-full min-h-[32px] rounded-lg border border-[#8BB8E8] bg-white px-2 text-right text-xs font-semibold text-[#0B1C30] tabular-nums" />
+                    <input aria-label="Edit tunjangan" title="Tunjangan" type="text" inputMode="numeric"
+                      value={summaryAllowanceOverride || formatNumberInput(summary.tunjangan)}
+                      onChange={(e) => setSummaryAllowanceOverride(formatNumberInput(Math.min(parseNumericInput(e.target.value), BLUEPRINT_LIMITS.MAX_COMPONENT)))}
+                      className="w-full min-h-[32px] rounded-lg border border-[#8BB8E8] bg-white px-2 text-right text-xs font-semibold text-[#0B1C30] tabular-nums" />
+                  </div>
+                ) : <span className="font-semibold text-[#0B1C30] tabular-nums shrink-0 whitespace-nowrap">{formatRupiah(summary.pokok + summary.tunjangan)}</span>}
               </div>
 
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[#404752]">Lembur &amp; Kegiatan</span>
-                <span className="font-semibold text-[#0B1C30] tabular-nums shrink-0 whitespace-nowrap">{formatRupiah(summary.lembur + summary.kegiatan)}</span>
+                {canEditSummary ? (
+                  <div className="flex flex-col gap-1 w-36">
+                    <input aria-label="Edit lembur" title="Lembur" type="text" inputMode="numeric" value={summaryOvertimeOverride || formatNumberInput(summary.lembur)}
+                      onChange={(e) => setSummaryOvertimeOverride(formatNumberInput(Math.min(parseNumericInput(e.target.value), BLUEPRINT_LIMITS.MAX_COMPONENT)))}
+                      className="w-full min-h-[32px] rounded-lg border border-[#8BB8E8] bg-white px-2 text-right text-xs font-semibold text-[#0B1C30] tabular-nums" />
+                    <input aria-label="Edit honor kegiatan" title="Honor kegiatan" type="text" inputMode="numeric" value={summaryActivityOverride || formatNumberInput(summary.kegiatan)}
+                      onChange={(e) => setSummaryActivityOverride(formatNumberInput(Math.min(parseNumericInput(e.target.value), BLUEPRINT_LIMITS.MAX_COMPONENT)))}
+                      className="w-full min-h-[32px] rounded-lg border border-[#8BB8E8] bg-white px-2 text-right text-xs font-semibold text-[#0B1C30] tabular-nums" />
+                  </div>
+                ) : <span className="font-semibold text-[#0B1C30] tabular-nums shrink-0 whitespace-nowrap">{formatRupiah(summary.lembur + summary.kegiatan)}</span>}
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[#404752]">Bonus</span>
-                <span className="font-semibold text-[#0B1C30] tabular-nums shrink-0 whitespace-nowrap">{formatRupiah(summary.bonus)}</span>
+                {canEditSummary ? (
+                  <input aria-label="Edit bonus" type="text" inputMode="numeric" value={summaryBonusOverride || formatNumberInput(summary.bonus)}
+                    onChange={(e) => setSummaryBonusOverride(formatNumberInput(Math.min(parseNumericInput(e.target.value), BLUEPRINT_LIMITS.MAX_COMPONENT)))}
+                    className="w-32 min-h-[36px] rounded-lg border border-[#8BB8E8] bg-white px-2 text-right text-sm font-semibold text-[#0B1C30] tabular-nums" />
+                ) : <span className="font-semibold text-[#0B1C30] tabular-nums shrink-0 whitespace-nowrap">{formatRupiah(summary.bonus)}</span>}
               </div>
             </div>
 
