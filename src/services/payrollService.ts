@@ -812,3 +812,43 @@ export async function deleteAdminUser(adminEmail: string, currentAdminEmail: str
   const { error } = await supabase.from('admin_users').delete().eq('email', normalized);
   if (error) throw new Error(`Gagal menghapus admin: ${error.message}`);
 }
+
+
+export type PersonalPayrollSettings = Record<string, number>;
+
+export const PERSONAL_PAYROLL_TARGETS = [
+  { email: 'ellysumantri86@gmail.com', name: 'Admin Utama' },
+  { email: 'umilailasari@gmail.com', name: 'Umi Laila Sari - Bendahara Umum' },
+] as const;
+
+export async function loadPersonalPayrollSettings(): Promise<Record<string, PersonalPayrollSettings>> {
+  const { data, error } = await supabase.from('payroll_personal_settings')
+    .select('target_email, component_settings');
+  if (error) throw new Error(`Gagal memuat pengaturan gaji khusus: ${error.message}`);
+  return Object.fromEntries((data ?? []).map((row: any) => [
+    normalizeEmail(row.target_email),
+    (row.component_settings ?? {}) as PersonalPayrollSettings,
+  ]));
+}
+
+export async function savePersonalPayrollSettings(
+  targetEmail: string,
+  values: PersonalPayrollSettings
+): Promise<void> {
+  const target = normalizeEmail(targetEmail);
+  if (!PERSONAL_PAYROLL_TARGETS.some((item) => item.email === target)) {
+    throw new Error('Akun tidak termasuk penerima pengaturan gaji khusus.');
+  }
+  const clean: PersonalPayrollSettings = {};
+  for (const [key, value] of Object.entries(values)) {
+    if (!/^(baseSalary|allowance|teachingRate|teachingDailyRate|meetingRate|workRate|overtimePay|activityPay|bonusPay)$/.test(key)) continue;
+    clean[key] = clampNumber(Number(value) || 0, 0, BLUEPRINT_LIMITS.MAX_COMPONENT);
+  }
+  const { error } = await supabase.from('payroll_personal_settings').upsert({
+    target_email: target,
+    display_name: PERSONAL_PAYROLL_TARGETS.find((item) => item.email === target)?.name ?? target,
+    component_settings: clean,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: 'target_email' });
+  if (error) throw new Error(`Gagal menyimpan pengaturan gaji khusus: ${error.message}`);
+}
