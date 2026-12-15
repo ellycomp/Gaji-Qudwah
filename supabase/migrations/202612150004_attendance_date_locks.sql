@@ -6,6 +6,7 @@ create table if not exists public.attendance_date_locks (
   description text not null,
   is_active boolean not null default true,
   created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
   created_by uuid references auth.users(id),
   constraint attendance_date_locks_valid_range check (end_date >= start_date),
   constraint attendance_date_locks_description_not_empty check (length(trim(description)) > 0)
