@@ -60,6 +60,8 @@ function drawSignatureBlock(
     doc.setFontSize(8);
     doc.setTextColor(64, 71, 82);
     doc.text(`NIY. ${signatory.niy}`, sigX, y + 44);
+    doc.setFontSize(7);
+    doc.text(`Kode TTE: ${verificationCode}`, sigX, y + 49);
     return;
   }
 
@@ -652,8 +654,8 @@ export async function downloadMonthlyRecapPdf(
 
   y += totalRowHeight + 10;
 
-  // Signature area — ensure enough space for signature block (~40mm)
-  if (y + 40 > pageHeight - 14) {
+  // Signature area — ensure enough space for QR TTE, signatory name, NIY and code.
+  if (y + 56 > pageHeight - 14) {
     doc.addPage();
     y = drawPageHeader(true) + 4;
   }
