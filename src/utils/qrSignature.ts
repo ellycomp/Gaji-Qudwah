@@ -127,6 +127,7 @@ export async function generatePayrollRecapSignatureQrDataUrl(params: {
   signedAt: string;
   manualSignatureUrl?: string;
 }): Promise<string> {
+  const verificationCode = `REKAP-${params.periodMonth.replace(/[^0-9]/g, '')}`;
   const canonicalPayload = [
     'GAJIKU-REKAP-PDF-V1',
     params.schoolName,
@@ -144,22 +145,11 @@ export async function generatePayrollRecapSignatureQrDataUrl(params: {
     const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(signatureMaterial));
     signatureHash = Array.from(new Uint8Array(digest)).map(byte => byte.toString(16).padStart(2, '0')).join('');
   } catch {
-    // QR tetap dapat dibuat; hash diberi penanda jika browser tidak mendukung SHA-256.
+    // Tautan verifikasi tetap dapat dibuka meskipun browser tidak mendukung Web Crypto.
   }
-  const payload = {
-    jenis: 'Tanda Tangan Elektronik Rekap Gaji',
-    aplikasi: 'GajiKu Sekolah',
-    sekolah: params.schoolName,
-    periode: params.periodMonth,
-    jumlahPegawai: params.employeeCount,
-    totalGaji: Math.round(params.totalPay),
-    penandatangan: params.signatoryName,
-    niy: params.signatoryNiy,
-    tanggalTandaTangan: params.signedAt,
-    algoritmaHash: 'SHA-256',
-    hashDokumen: signatureHash,
-  };
-  return QRCode.toDataURL(JSON.stringify(payload), {
+  const verifyUrl = new URL(buildSlipVerifyUrl(verificationCode), window.location.origin);
+  verifyUrl.searchParams.set('hash', signatureHash);
+  return QRCode.toDataURL(verifyUrl.toString(), {
     width: 480,
     margin: 2,
     errorCorrectionLevel: 'H',
