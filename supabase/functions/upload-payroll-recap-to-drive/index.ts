@@ -23,7 +23,7 @@ Deno.serve(async (req: Request) => {
     const clientId = Deno.env.get("GOOGLE_CLIENT_ID")!;
     const clientSecret = Deno.env.get("GOOGLE_CLIENT_SECRET")!;
     const refreshToken = Deno.env.get("GOOGLE_REFRESH_TOKEN")!;
-    const folderId = Deno.env.get("GOOGLE_DRIVE_FOLDER_ID")!;
+    const folderId = Deno.env.get("GOOGLE_DRIVE_FOLDER_ID") || "1KdnFrXsjqGkqZawop4uzyCspb-t15rr_";
 
     if (![supabaseUrl, anonKey, serviceRoleKey, clientId, clientSecret, refreshToken, folderId].every(Boolean)) {
       return json({ error: "Konfigurasi Supabase atau Google Drive belum lengkap. Periksa Edge Function Secrets." }, 500);
