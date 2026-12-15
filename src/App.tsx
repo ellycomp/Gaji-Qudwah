@@ -882,7 +882,15 @@ function GajiKuApp() {
                 onSaveMonthlyRecap={async (monthKey, monthRecords) => {
                   const pdf = await downloadMonthlyRecapPdf(monthKey, monthRecords, settings, true);
                   const totalPay = monthRecords.reduce((sum, item) => sum + item.totalPay, 0);
-                  await savePayrollRecapArchive({ periodMonth: monthKey, pdf, employeeCount: monthRecords.length, totalPay });
+                  await savePayrollRecapArchive({
+                    periodMonth: monthKey,
+                    pdf,
+                    employeeCount: monthRecords.length,
+                    totalPay,
+                    signatoryName: settings.foundationTreasurerName,
+                    signatoryNiy: settings.foundationTreasurerNiy,
+                    signedAt: new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }),
+                  });
                 }}
               />
             ) : activeTab === 'rekap-pdf' ? (
