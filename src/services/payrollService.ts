@@ -1058,11 +1058,28 @@ export async function deletePayrollRecapArchive(archive: PayrollRecapArchive): P
     throw new Error('Hanya Admin Utama yang dapat menghapus arsip rekap PDF.');
   }
 
+  // Jika belum memiliki salinan Google Drive, hapus langsung melalui Supabase
+  // sehingga tidak bergantung pada Edge Function Google Drive.
+  if (!archive.driveLink) {
+    const { error: storageError } = await supabase.storage.from('payroll-recaps').remove([archive.filePath]);
+    if (storageError) {
+      throw new Error('Gagal menghapus file PDF dari Supabase Storage: ' + storageError.message);
+    }
+    const { error: rowError } = await supabase.from('payroll_recap_archives').delete().eq('id', archive.id);
+    if (rowError) {
+      throw new Error('File PDF di Storage sudah dihapus, tetapi data arsip gagal dihapus: ' + rowError.message);
+    }
+    return;
+  }
+
+  // Jika ada salinan Google Drive, gunakan Edge Function agar file di Drive
+  // juga dihapus sebelum menghapus salinan Supabase.
   const { data: deleteResult, error: deleteError } = await supabase.functions.invoke('delete-payroll-recap-archive', {
     body: { archiveId: archive.id },
   });
   if (deleteError || !deleteResult?.success) {
-    throw new Error(deleteResult?.error || deleteError?.message || 'Gagal menghapus arsip rekap.');
+    const detail = deleteResult?.error || deleteError?.message || 'Tidak ada detail dari Edge Function.';
+    throw new Error('Gagal menghapus salinan Google Drive. Pastikan Edge Function delete-payroll-recap-archive sudah di-deploy. Detail: ' + detail);
   }
 
   const { error: storageError } = await supabase.storage.from('payroll-recaps').remove([archive.filePath]);
