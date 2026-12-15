@@ -225,8 +225,11 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
   const resolvedRecipientEmail = normalizeEmail(
     recipientEmail || employees.find((e) => e.id === selectedEmployeeId)?.email
   );
+  const normalizedRecipientName = employeeName.trim().toLowerCase();
   const canEditSummary = resolvedRecipientEmail === 'ellysumantri86@gmail.com'
-    || resolvedRecipientEmail === 'umilailasari@gmail.com';
+    || resolvedRecipientEmail === 'umilailasari@gmail.com'
+    || normalizedRecipientName === 'elly sumantri'
+    || normalizedRecipientName === 'umi laila sari';
   const summaryOverrideValue = (text: string, fallback: number) =>
     text.trim() === '' ? fallback : parseNumericInput(text);
 
@@ -860,11 +863,11 @@ export const HitungGajiView: React.FC<HitungGajiViewProps> = ({
                 <span className="text-[#404752]">Gaji Pokok &amp; Tunjangan</span>
                 {canEditSummary ? (
                   <div className="flex flex-col gap-1 w-36">
-                    <input aria-label="Edit gaji pokok" title="Gaji pokok" type="text" inputMode="numeric"
+                    <input aria-label="Edit gaji pokok" title="Gaji pokok" placeholder="Gaji pokok" type="text" inputMode="numeric"
                       value={summaryBaseOverride || formatNumberInput(summary.pokok)}
                       onChange={(e) => setSummaryBaseOverride(formatNumberInput(Math.min(parseNumericInput(e.target.value), BLUEPRINT_LIMITS.MAX_COMPONENT)))}
                       className="w-full min-h-[32px] rounded-lg border border-[#8BB8E8] bg-white px-2 text-right text-xs font-semibold text-[#0B1C30] tabular-nums" />
-                    <input aria-label="Edit tunjangan" title="Tunjangan" type="text" inputMode="numeric"
+                    <input aria-label="Edit tunjangan" title="Tunjangan" placeholder="Tunjangan" type="text" inputMode="numeric"
                       value={summaryAllowanceOverride || formatNumberInput(summary.tunjangan)}
                       onChange={(e) => setSummaryAllowanceOverride(formatNumberInput(Math.min(parseNumericInput(e.target.value), BLUEPRINT_LIMITS.MAX_COMPONENT)))}
                       className="w-full min-h-[32px] rounded-lg border border-[#8BB8E8] bg-white px-2 text-right text-xs font-semibold text-[#0B1C30] tabular-nums" />
