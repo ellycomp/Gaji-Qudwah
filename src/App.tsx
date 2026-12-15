@@ -862,7 +862,7 @@ function GajiKuApp() {
                 onSelectRecord={(rec) => setSelectedRecordId(rec.id)}
               />
             ) : activeTab === 'absensi' ? (
-              <AbsensiView userEmail={user.email || ''} userName={staffProfile?.fullName || settings.treasurerName} isAdmin={true} isVerifier={true} employees={employees} />
+              <AbsensiView userEmail={user.email || ''} userName={staffProfile?.fullName || settings.treasurerName} isAdmin={true} isVerifier={true} employees={employees} dateLocks={attendanceDateLocks} />
             ) : activeTab === 'riwayat' ? (
               <RiwayatView
                 records={records}
