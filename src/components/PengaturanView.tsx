@@ -14,7 +14,6 @@ import { SCHOOL_LOGO_DATA_URL } from '../assets/schoolLogo';
 import {
   AdminUser,
   BLUEPRINT_LIMITS,
-  BOOTSTRAP_ADMIN_EMAIL,
   DEFAULT_SETTINGS,
   formatNumberInput,
   parseNumericInput,
@@ -41,8 +40,6 @@ interface PengaturanViewProps {
   onDeleteAdmin: (adminEmail: string) => Promise<void>;
   onSignOut: () => Promise<void>;
   onNotify: (message: string) => void;
-  personalPayrollSettings?: Record<string, Record<string, number>>;
-  onSavePersonalPayrollSettings?: (email: string, values: Record<string, number>) => Promise<void>;
 }
 
 export const PengaturanView: React.FC<PengaturanViewProps> = ({
@@ -56,8 +53,6 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
   onDeleteAdmin,
   onSignOut,
   onNotify,
-  personalPayrollSettings = {},
-  onSavePersonalPayrollSettings,
 }) => {
   const [rateMengajarText, setRateMengajarText] = useState(
     formatNumberInput(settings.rateMengajar)
@@ -86,28 +81,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
   const [busyAdminEmail, setBusyAdminEmail] = useState<string | null>(null);
 
   const normalizedCurrentEmail = normalizeEmail(userEmail);
-  const [personalDrafts, setPersonalDrafts] = useState<Record<string, Record<string, string>>>({});
-  const [savingPersonalEmail, setSavingPersonalEmail] = useState<string | null>(null);
-  const personalTargets = [
-    { email: 'ellysumantri86@gmail.com', name: 'Admin Utama' },
-    { email: 'umilailasari@gmail.com', name: 'Umi Laila Sari — Bendahara Umum' },
-  ];
-  const personalFields = [
-    ['baseSalary', 'Gaji Pokok'], ['allowance', 'Tunjangan'],
-    ['teachingRate', 'Honor per Jam Pelajaran'], ['teachingDailyRate', 'Honor per Hari'],
-    ['meetingRate', 'Honor Rapat per Jam'], ['workRate', 'Honor Jam Kerja'],
-    ['overtimePay', 'Lembur'], ['activityPay', 'Honor Kegiatan'], ['bonusPay', 'Bonus'],
-  ] as const;
-  useEffect(() => {
-    const next: Record<string, Record<string, string>> = {};
-    personalTargets.forEach(({ email }) => {
-      next[email] = {};
-      personalFields.forEach(([key]) => {
-        next[email][key] = formatNumberInput(personalPayrollSettings[email]?.[key] ?? 0);
-      });
-    });
-    setPersonalDrafts(next);
-  }, [personalPayrollSettings]);
+
 
   useEffect(() => {
     setRateMengajarText(formatNumberInput(settings.rateMengajar));
@@ -189,48 +163,6 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
         </p>
       </div>
 
-      {normalizedCurrentEmail === BOOTSTRAP_ADMIN_EMAIL && (
-        <section className="bg-white rounded-2xl p-5 shadow-[0_2px_12px_rgba(11,28,48,0.06)] flex flex-col gap-4">
-          <div>
-            <h3 className="text-base font-semibold text-[#0B1C30]">Pengaturan Gaji Khusus</h3>
-            <p className="text-xs text-[#64748B] mt-1">Khusus Admin Utama dan Bendahara Umum. Nilai 0 atau kosong berarti tidak ada nominal khusus yang ditetapkan.</p>
-          </div>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {personalTargets.map((target) => (
-              <div key={target.email} className="rounded-xl border border-[#CBD5E1] p-4 flex flex-col gap-3">
-                <div><p className="text-sm font-semibold text-[#0B1C30]">{target.name}</p><p className="text-xs text-[#64748B]">{target.email}</p></div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {personalFields.map(([key, label]) => (
-                    <label key={key} className="flex flex-col gap-1">
-                      <span className="text-xs font-medium text-[#404752]">{label}</span>
-                      <div className="relative">
-                        <span className="absolute left-3 top-3 text-xs text-[#64748B]">Rp</span>
-                        <input type="text" inputMode="numeric" value={personalDrafts[target.email]?.[key] ?? ''}
-                          onChange={(e) => setPersonalDrafts((prev) => ({ ...prev, [target.email]: { ...prev[target.email], [key]: formatNumberInput(Math.min(parseNumericInput(e.target.value), BLUEPRINT_LIMITS.MAX_COMPONENT)) } }))}
-                          className="w-full min-h-[42px] pl-9 pr-3 py-2 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:border-[#005EA4] focus:outline-none" />
-                      </div>
-                    </label>
-                  ))}
-                </div>
-                <button type="button" disabled={!onSavePersonalPayrollSettings || savingPersonalEmail === target.email}
-                  onClick={async () => {
-                    setSavingPersonalEmail(target.email);
-                    try {
-                      const values: Record<string, number> = {};
-                      personalFields.forEach(([key]) => { values[key] = parseNumericInput(personalDrafts[target.email]?.[key] ?? ''); });
-                      await onSavePersonalPayrollSettings?.(target.email, values);
-                      onNotify(`Pengaturan gaji khusus ${target.name} berhasil disimpan.`);
-                    } catch (err) { onNotify(err instanceof Error ? err.message : 'Gagal menyimpan pengaturan gaji khusus.'); }
-                    finally { setSavingPersonalEmail(null); }
-                  }}
-                  className="w-full min-h-[44px] rounded-xl bg-[#005EA4] text-white text-sm font-semibold disabled:opacity-60">
-                  {savingPersonalEmail === target.email ? 'Menyimpan...' : 'Simpan Pengaturan Khusus'}
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left column: Tarif + Admin Access Management */}
         <div className="lg:col-span-6 flex flex-col gap-5">
