@@ -28,11 +28,11 @@ language sql
 security definer
 set search_path = public
 as $$
-  select a.verification_code, a.period_month, s.school_name,
+  select a.verification_code, a.period_month,
+         coalesce((select s.school_name from public.school_settings s where s.id = 'default' limit 1), 'SIT Qudwah Sungai Rengit'),
          a.employee_count, a.total_pay, a.file_name, a.drive_link,
          a.signatory_name, a.signatory_niy, a.signed_at, a.created_at
   from public.payroll_recap_archives a
-  left join public.school_settings s on s.owner_id = a.owner_id
   where a.verification_code = upper(trim(p_code))
   limit 1;
 $$;
