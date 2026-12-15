@@ -236,8 +236,14 @@ function GajiKuApp() {
 
     const init = async () => {
       try {
-        const dateLocks = await loadAttendanceDateLocks();
-        if (!cancelled) setAttendanceDateLocks(dateLocks);
+        try {
+          const dateLocks = await loadAttendanceDateLocks();
+          if (!cancelled) setAttendanceDateLocks(dateLocks);
+        } catch (lockError) {
+          // Kegagalan tabel pengaturan kunci tidak boleh menghentikan pemuatan aplikasi utama.
+          console.warn('Pengaturan kunci tanggal belum tersedia:', lockError);
+          if (!cancelled) setAttendanceDateLocks([]);
+        }
         if (accessRole === 'admin') {
           await ensureInitialSetup(user.id, user.email, user.user_metadata?.full_name ?? user.user_metadata?.name);
           if (cancelled) return;
