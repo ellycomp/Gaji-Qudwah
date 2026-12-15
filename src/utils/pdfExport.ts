@@ -9,7 +9,7 @@ import {
   PayrollRecord,
   SchoolSettings,
 } from '../types/payroll';
-import { generateElectronicSignatureQrDataUrl } from './qrSignature';
+import { generateElectronicSignatureQrDataUrl, generatePayrollRecapSignatureQrDataUrl } from './qrSignature';
 
 function getFoundationSignatory(settings: SchoolSettings) {
   return {
@@ -338,19 +338,19 @@ export function downloadMonthlyRecapPdf(
   records: PayrollRecord[],
   settings: SchoolSettings,
   returnBlob?: false
-): void;
+): Promise<void>;
 export function downloadMonthlyRecapPdf(
   periodMonth: string,
   records: PayrollRecord[],
   settings: SchoolSettings,
   returnBlob: true
-): Blob;
-export function downloadMonthlyRecapPdf(
+): Promise<Blob>;
+export async function downloadMonthlyRecapPdf(
   periodMonth: string,
   records: PayrollRecord[],
   settings: SchoolSettings,
   returnBlob = false
-): void | Blob {
+): Promise<void | Blob> {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth(); // 297
   const pageHeight = doc.internal.pageSize.getHeight(); // 210
@@ -659,7 +659,20 @@ export function downloadMonthlyRecapPdf(
   }
 
   const sigX = pageWidth - margin - 68;
-  drawSignatureBlock(doc, sigX, y, formatTodayDateLabel(), settings);
+  const signedAt = formatTodayDateLabel();
+  const signatory = getFoundationSignatory(settings);
+  const recapQrDataUrl = await generatePayrollRecapSignatureQrDataUrl({
+    schoolName,
+    periodMonth,
+    employeeCount: sortedRecords.length,
+    totalPay: totals.totalPay,
+    signatoryName: signatory.name,
+    signatoryNiy: signatory.niy,
+    signedAt,
+    manualSignatureUrl: signatory.signatureUrl,
+  });
+  const recapSignatureCode = `REKAP-${periodMonth.replace('-', '')}`;
+  drawSignatureBlock(doc, sigX, y, signedAt, settings, recapQrDataUrl, recapSignatureCode);
 
   // Page Footers across all pages
   const totalPages = doc.getNumberOfPages();
