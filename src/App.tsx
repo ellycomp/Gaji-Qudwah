@@ -15,8 +15,10 @@ import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { PegawaiView } from './components/PegawaiView';
 import { PengaturanView } from './components/PengaturanView';
 import { RiwayatView } from './components/RiwayatView';
+import { RekapPdfView } from './components/RekapPdfView';
 import { VerifySlipView } from './components/VerifySlipView';
 import { supabase } from './lib/supabase';
+import { downloadMonthlyRecapPdf } from './utils/pdfExport';
 import {
   addAdminUser,
   AdminInputPayload,
@@ -26,6 +28,7 @@ import {
   deleteAttendanceDateLock,
   loadAttendanceDateLocks,
   saveAttendanceDateLock,
+  savePayrollRecapArchive,
   deleteEmployeeRecipient,
   deletePayrollRecord,
   EmployeeInputPayload,
@@ -59,7 +62,7 @@ import {
   StaffAccessRecord,
 } from './types/payroll';
 
-type ActiveTab = 'beranda' | 'hitung' | 'pegawai' | 'draft' | 'riwayat' | 'absensi' | 'pengaturan';
+type ActiveTab = 'beranda' | 'hitung' | 'pegawai' | 'draft' | 'riwayat' | 'rekap-pdf' | 'absensi' | 'pengaturan';
 
 function readVerifyCodeFromUrl(): string | null {
   if (typeof window === 'undefined') return null;
@@ -683,6 +686,7 @@ function GajiKuApp() {
     { id: 'pegawai', label: 'Pegawai', icon: Users },
     { id: 'draft', label: 'Draft Gaji', icon: FileClock },
     { id: 'riwayat', label: 'Riwayat', icon: History },
+    { id: 'rekap-pdf', label: 'Rekap PDF', icon: FileClock },
     { id: 'absensi', label: 'Absensi', icon: ClipboardCheck },
     { id: 'pengaturan', label: 'Pengaturan', icon: Settings },
   ];
@@ -875,7 +879,14 @@ function GajiKuApp() {
                 settings={settings}
                 onSelectRecord={(rec) => setSelectedRecordId(rec.id)}
                 onNotify={showToast}
+                onSaveMonthlyRecap={async (monthKey, monthRecords) => {
+                  const pdf = downloadMonthlyRecapPdf(monthKey, monthRecords, settings, true);
+                  const totalPay = monthRecords.reduce((sum, item) => sum + item.totalPay, 0);
+                  await savePayrollRecapArchive({ periodMonth: monthKey, pdf, employeeCount: monthRecords.length, totalPay });
+                }}
               />
+            ) : activeTab === 'rekap-pdf' ? (
+              <RekapPdfView onNotify={showToast} />
             ) : (
               <PengaturanView
                 settings={settings}
