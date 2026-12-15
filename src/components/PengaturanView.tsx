@@ -14,6 +14,7 @@ import { SCHOOL_LOGO_DATA_URL } from '../assets/schoolLogo';
 import {
   AdminUser,
   BLUEPRINT_LIMITS,
+  BOOTSTRAP_ADMIN_EMAIL,
   DEFAULT_SETTINGS,
   formatNumberInput,
   parseNumericInput,
