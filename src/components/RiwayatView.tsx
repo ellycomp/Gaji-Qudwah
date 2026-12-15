@@ -23,6 +23,7 @@ interface RiwayatViewProps {
   readOnlyMemberMode?: boolean;
   onSelectRecord: (record: PayrollRecord) => void;
   onNotify: (message: string) => void;
+  onSaveMonthlyRecap?: (monthKey: string, records: PayrollRecord[]) => Promise<void>;
 }
 
 export const RiwayatView: React.FC<RiwayatViewProps> = ({
@@ -31,6 +32,7 @@ export const RiwayatView: React.FC<RiwayatViewProps> = ({
   readOnlyMemberMode = false,
   onSelectRecord,
   onNotify,
+  onSaveMonthlyRecap,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | EmployeeRole>('all');
@@ -66,6 +68,18 @@ export const RiwayatView: React.FC<RiwayatViewProps> = ({
     });
     return Array.from(map.entries()).sort((a, b) => b[0].localeCompare(a[0]));
   }, [filteredRecords]);
+
+  const handleSaveMonthRecap = async (monthKey: string) => {
+    if (!onSaveMonthlyRecap) return;
+    const monthRecords = records.filter((r) => r.periodMonth === monthKey);
+    if (!monthRecords.length) { onNotify('Tidak ada data gaji pada bulan tersebut'); return; }
+    try {
+      await onSaveMonthlyRecap(monthKey, monthRecords);
+      onNotify(`Rekap PDF ${formatPeriodMonthLong(monthKey)} berhasil disimpan ke Arsip Rekap PDF.`);
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : 'Gagal menyimpan arsip PDF.');
+    }
+  };
 
   const handleDownloadMonthRecap = (monthKey: string) => {
     const monthRecords = records.filter((r) => r.periodMonth === monthKey);
@@ -219,14 +233,14 @@ export const RiwayatView: React.FC<RiwayatViewProps> = ({
                   </div>
 
                   {!readOnlyMemberMode && (
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadMonthRecap(monthKey)}
-                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl bg-white text-[#005EA4] border border-[#CBD5E1] text-xs font-semibold hover:bg-[#EAF1FF] active:scale-[0.98] transition-transform cursor-pointer whitespace-nowrap"
-                    >
-                      <FileDown className="w-3.5 h-3.5 shrink-0" />
-                      <span>Rekap PDF</span>
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button type="button" onClick={() => handleDownloadMonthRecap(monthKey)} className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl bg-white text-[#005EA4] border border-[#CBD5E1] text-xs font-semibold hover:bg-[#EAF1FF] whitespace-nowrap">
+                        <FileDown className="w-3.5 h-3.5 shrink-0" /><span>Unduh PDF</span>
+                      </button>
+                      {onSaveMonthlyRecap && <button type="button" onClick={() => void handleSaveMonthRecap(monthKey)} className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl bg-[#005EA4] text-white text-xs font-semibold hover:opacity-95 whitespace-nowrap">
+                        <FileDown className="w-3.5 h-3.5 shrink-0" /><span>Simpan Arsip PDF</span>
+                      </button>}
+                    </div>
                   )}
                 </div>
 
