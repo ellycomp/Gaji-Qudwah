@@ -1049,3 +1049,24 @@ export async function updatePayrollRecapDriveLink(id: string, driveLink: string)
     .update({ drive_link: cleanLink || null }).eq('id', id);
   if (error) throw new Error(`Gagal menyimpan tautan Google Drive: ${error.message}`);
 }
+
+
+export async function deletePayrollRecapArchive(archive: PayrollRecapArchive): Promise<void> {
+  const { data: userResult, error: userError } = await supabase.auth.getUser();
+  const user = userResult.user;
+  if (userError || !user || (user.email ?? '').toLowerCase() !== 'ellysumantri86@gmail.com') {
+    throw new Error('Hanya Admin Utama yang dapat menghapus arsip rekap PDF.');
+  }
+
+  const { data: deleteResult, error: deleteError } = await supabase.functions.invoke('delete-payroll-recap-archive', {
+    body: { archiveId: archive.id },
+  });
+  if (deleteError || !deleteResult?.success) {
+    throw new Error(deleteResult?.error || deleteError?.message || 'Gagal menghapus arsip rekap.');
+  }
+
+  const { error: storageError } = await supabase.storage.from('payroll-recaps').remove([archive.filePath]);
+  if (storageError) {
+    throw new Error('Data arsip dan salinan Google Drive telah dihapus, tetapi file cadangan di Supabase Storage gagal dihapus: ' + storageError.message);
+  }
+}
