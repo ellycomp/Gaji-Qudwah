@@ -892,8 +892,8 @@ function GajiKuApp() {
                     pdf,
                     employeeCount: monthRecords.length,
                     totalPay,
-                    signatoryName: settings.foundationTreasurerName,
-                    signatoryNiy: settings.foundationTreasurerNiy,
+                    signatoryName: settings.foundationTreasurerName ?? settings.treasurerName ?? '',
+                    signatoryNiy: settings.foundationTreasurerNiy ?? '',
                     signedAt: new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }),
                   });
                 }}
