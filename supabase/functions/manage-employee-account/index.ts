@@ -39,7 +39,7 @@ Deno.serve(async (req: Request) => {
     });
     const { data: authData, error: authError } = await userClient.auth.getUser();
     const actor = authData.user;
-    if (authError || !actor || (actor.email ?? "").toLowerCase() !== "ellysumantri86@gmail.com") {
+    if (authError || !actor || ((actor.email ?? "").toLowerCase() !== "ellysumantri86@gmail.com" && actor.app_metadata?.is_director !== true)) {
       return json({ error: "Hanya akun Direktur (Admin Utama) yang boleh mengubah akun guru dan karyawan.", stage }, 403);
     }
 
