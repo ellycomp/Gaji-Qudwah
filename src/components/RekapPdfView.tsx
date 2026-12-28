@@ -1,14 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Archive, Download, RefreshCw, FileText, Trash2 } from 'lucide-react';
+import { Archive, Download, RefreshCw, FileText, Trash2, UploadCloud } from 'lucide-react';
 import { formatPeriodMonthLong, formatRupiah } from '../types/payroll';
-import { deletePayrollRecapArchive, downloadPayrollRecapArchive, loadPayrollRecapArchives } from '../services/payrollService';
+import { deletePayrollRecapArchive, downloadPayrollRecapArchive, loadPayrollRecapArchives, retryPayrollRecapDriveUpload } from '../services/payrollService';
 import type { PayrollRecapArchive } from '../services/payrollService';
 
 export const RekapPdfView: React.FC<{ onNotify: (message: string) => void }> = ({ onNotify }) => {
   const [items, setItems] = useState<PayrollRecapArchive[]>([]);
   const [loading, setLoading] = useState(true);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);\n  const [uploadingId, setUploadingId] = useState<string | null>(null);
 
   const refresh = async () => {
     setLoading(true);
@@ -34,6 +34,19 @@ export const RekapPdfView: React.FC<{ onNotify: (message: string) => void }> = (
       onNotify('PDF rekap berhasil diunduh.');
     } catch (error) { onNotify(error instanceof Error ? error.message : 'Gagal mengunduh PDF.'); }
     finally { setDownloadingId(null); }
+  };
+
+  const retryDriveUpload = async (item: PayrollRecapArchive) => {
+    setUploadingId(item.id);
+    try {
+      await retryPayrollRecapDriveUpload(item.id);
+      await refresh();
+      onNotify('PDF berhasil diunggah ke Google Drive.');
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : 'Gagal mengunggah PDF ke Google Drive.');
+    } finally {
+      setUploadingId(null);
+    }
   };
 
   const removeArchive = async (item: PayrollRecapArchive) => {
@@ -65,7 +78,7 @@ export const RekapPdfView: React.FC<{ onNotify: (message: string) => void }> = (
       <div className="w-11 h-11 rounded-xl bg-[#EAF1FF] text-[#005EA4] flex items-center justify-center shrink-0"><FileText className="w-5 h-5"/></div>
       <div className="min-w-0 flex-1"><h3 className="text-sm font-semibold text-[#0B1C30] truncate">{formatPeriodMonthLong(item.periodMonth)}</h3><p className="text-xs text-[#64748B] mt-1">{item.employeeCount} pegawai · {formatRupiah(item.totalPay)}</p><p className="text-[11px] text-[#94A3B8] mt-1">Disimpan {new Date(item.createdAt).toLocaleString('id-ID')}</p></div>
       <button type="button" onClick={()=>void download(item)} disabled={downloadingId===item.id} className="inline-flex items-center gap-1.5 min-h-10 rounded-xl bg-[#005EA4] px-3 text-xs font-semibold text-white disabled:opacity-50"><Download className="w-4 h-4"/>{downloadingId===item.id?'...':'PDF'}</button>
-      {item.driveLink ? <a href={item.driveLink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 min-h-10 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-800">Buka Drive</a> : <span className="text-[10px] text-amber-700">Belum terunggah ke Drive</span>}
+      {item.driveLink ? <a href={item.driveLink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 min-h-10 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-800">Buka Drive</a> : <><span className="text-[10px] text-amber-700">Belum terunggah ke Drive</span><button type="button" onClick={()=>void retryDriveUpload(item)} disabled={uploadingId===item.id} className="inline-flex items-center gap-1.5 min-h-10 rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-800 disabled:opacity-50"><UploadCloud className="w-4 h-4"/>{uploadingId===item.id?'Mengunggah...':'Coba Upload Drive'}</button></>}
       <button type="button" onClick={()=>void removeArchive(item)} disabled={deletingId===item.id} title="Hapus arsip PDF" className="inline-flex items-center justify-center gap-1.5 min-h-10 rounded-xl border border-red-200 bg-red-50 px-3 text-xs font-semibold text-red-700 disabled:opacity-50">
         <Trash2 className="w-4 h-4"/>{deletingId===item.id?'Menghapus...':'Hapus'}
       </button>
