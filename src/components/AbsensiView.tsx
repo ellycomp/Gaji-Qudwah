@@ -85,7 +85,7 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
       const index=Number(value)-1;
       return {employee_email:person.email.toLowerCase(),employee_name:person.name,attendance_type:type,class_group:classGroup,lesson_number:index+1,start_time:lessonSchedule[index][0],end_time:lessonSchedule[index][1],attendance_status:'Hadir',note:note.trim(),attendance_date};
      })))
-   : targets.flatMap(person=>effectiveDates.map(attendance_date=>({employee_email:person.email.toLowerCase(),employee_name:person.name,attendance_type:type,class_group:null,lesson_number:null,start_time:null,end_time:null,attendance_status:status,note:note.trim(),attendance_date})));
+   : targets.flatMap(person=>effectiveDates.map(attendance_date=>({employee_email:person.email.toLowerCase(),employee_name:person.name,attendance_type:type,class_group:null,lesson_number:null,start_time:null,end_time:null,attendance_status:'Hadir',note:note.trim(),attendance_date})));
   const {error}=await supabase.from('attendance_records').insert(items);
   if(error)setMessage('Gagal menyimpan absensi: '+error.message);
   else {setMessage(`Absensi berhasil dikirim untuk verifikasi: ${items.length} catatan untuk ${targets.length} pegawai (${effectiveDates.length} hari efektif${type==='jam_pelajaran'?`, ${lessonsToSubmit.length} jam pelajaran`:''}).`);setNote('');await load();}
