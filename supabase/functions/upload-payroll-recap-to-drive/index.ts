@@ -19,13 +19,12 @@ Deno.serve(async (req: Request) => {
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const clientId = Deno.env.get("GOOGLE_CLIENT_ID")!;
     const clientSecret = Deno.env.get("GOOGLE_CLIENT_SECRET")!;
     const refreshToken = Deno.env.get("GOOGLE_REFRESH_TOKEN")!;
     const folderId = Deno.env.get("GOOGLE_DRIVE_FOLDER_ID") || "1KdnFrXsjqGkqZawop4uzyCspb-t15rr_";
 
-    if (![supabaseUrl, anonKey, serviceRoleKey, clientId, clientSecret, refreshToken, folderId].every(Boolean)) {
+    if (![supabaseUrl, anonKey, clientId, clientSecret, refreshToken, folderId].every(Boolean)) {
       return json({ error: "Konfigurasi Supabase atau Google Drive belum lengkap. Periksa Edge Function Secrets." }, 500);
     }
 
@@ -45,18 +44,15 @@ Deno.serve(async (req: Request) => {
     const { archiveId } = await req.json();
     if (typeof archiveId !== "string" || !archiveId) return json({ error: "ID arsip tidak valid." }, 400);
 
-    const admin = createClient(supabaseUrl, serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    const { data: archive, error: archiveError } = await admin
+    const { data: archive, error: archiveError } = await userClient
       .from("payroll_recap_archives")
       .select("id, owner_id, file_path, file_name")
       .eq("id", archiveId)
       .eq("owner_id", user.id)
       .maybeSingle();
-    if (archiveError || !archive) return json({ error: "Arsip rekap tidak ditemukan atau bukan milik akun ini." }, 404);
+    if (archiveError) {\n      console.error("Gagal mencari arsip rekap:", archiveError);\n      return json({ error: "Database gagal mencari arsip rekap.", detail: archiveError.message, code: archiveError.code ?? null }, 500);\n    }\n    if (!archive) return json({ error: "Arsip rekap tidak ditemukan atau bukan milik akun ini.", archiveId }, 404);
 
-    const { data: pdfBlob, error: downloadError } = await admin.storage
+    const { data: pdfBlob, error: downloadError } = await userClient.storage
       .from("payroll-recaps")
       .download(archive.file_path);
     if (downloadError || !pdfBlob) return json({ error: "Gagal membaca PDF arsip: " + (downloadError?.message ?? "File tidak ditemukan") }, 500);
