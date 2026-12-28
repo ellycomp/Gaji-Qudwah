@@ -28,6 +28,8 @@ interface PengaturanViewProps {
   settings: SchoolSettings;
   admins: AdminUser[];
   userEmail?: string | null;
+  isDirector?: boolean;
+  onSaveDirectorAccount?: (email: string, password: string) => Promise<void>;
   onSaveTariffs: (rateMengajar: number, rateHarian: number, rateRapat: number) => Promise<void>;
   onSaveSchoolProfile: (
     schoolName: string,
@@ -51,6 +53,8 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
   settings,
   admins,
   userEmail,
+  isDirector = false,
+  onSaveDirectorAccount,
   onSaveTariffs,
   onSaveSchoolProfile,
   onAddAdmin,
@@ -93,9 +97,28 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
   const [lockIsActive, setLockIsActive] = useState(true);
   const [editingLockId, setEditingLockId] = useState<string | null>(null);
   const [savingDateLock, setSavingDateLock] = useState(false);
+  const [directorEmail, setDirectorEmail] = useState(userEmail || '');
+  const [directorPassword, setDirectorPassword] = useState('');
+  const [directorPasswordConfirm, setDirectorPasswordConfirm] = useState('');
+  const [savingDirectorAccount, setSavingDirectorAccount] = useState(false);
 
   const normalizedCurrentEmail = normalizeEmail(userEmail);
-  const canManageDateLocks = normalizedCurrentEmail === BOOTSTRAP_ADMIN_EMAIL;
+  const canManageDateLocks = isDirector || normalizedCurrentEmail === BOOTSTRAP_ADMIN_EMAIL;
+
+  const handleDirectorAccountSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onSaveDirectorAccount) return;
+    if (directorPassword && directorPassword.length < 8) { onNotify('Password minimal 8 karakter.'); return; }
+    if (directorPassword !== directorPasswordConfirm) { onNotify('Konfirmasi password tidak sama.'); return; }
+    setSavingDirectorAccount(true);
+    try {
+      await onSaveDirectorAccount(directorEmail.trim().toLowerCase(), directorPassword);
+      setDirectorPassword('');
+      setDirectorPasswordConfirm('');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Gagal memperbarui akun Direktur.');
+    } finally { setSavingDirectorAccount(false); }
+  };
 
 
   useEffect(() => {
@@ -214,6 +237,30 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
               </div>
             </div>)}
           </div>
+        </section>
+      )}
+
+
+      {isDirector && onSaveDirectorAccount && (
+        <section className="bg-white rounded-2xl p-5 shadow-[0_2px_12px_rgba(11,28,48,0.06)] flex flex-col gap-3">
+          <div>
+            <h3 className="text-base font-semibold text-[#0B1C30]">Akun Direktur (Admin Utama)</h3>
+            <p className="text-xs text-[#64748B] mt-1">Ubah email login dan/atau password akun Direktur. Kosongkan password jika tidak ingin mengubahnya.</p>
+          </div>
+          <form onSubmit={handleDirectorAccountSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="text-xs font-medium text-[#404752] flex flex-col gap-1 sm:col-span-2">Email login Direktur
+              <input required type="email" autoComplete="email" value={directorEmail} onChange={e=>setDirectorEmail(e.target.value)} className="min-h-11 border border-[#CBD5E1] rounded-xl px-3 text-sm"/>
+            </label>
+            <label className="text-xs font-medium text-[#404752] flex flex-col gap-1">Password baru (opsional)
+              <input type="password" autoComplete="new-password" minLength={8} value={directorPassword} onChange={e=>setDirectorPassword(e.target.value)} placeholder="Minimal 8 karakter" className="min-h-11 border border-[#CBD5E1] rounded-xl px-3 text-sm"/>
+            </label>
+            <label className="text-xs font-medium text-[#404752] flex flex-col gap-1">Konfirmasi password
+              <input type="password" autoComplete="new-password" value={directorPasswordConfirm} onChange={e=>setDirectorPasswordConfirm(e.target.value)} placeholder="Ulangi password baru" className="min-h-11 border border-[#CBD5E1] rounded-xl px-3 text-sm"/>
+            </label>
+            <div className="sm:col-span-2">
+              <button disabled={savingDirectorAccount} className="min-h-11 rounded-xl bg-[#005EA4] text-white px-4 text-sm font-semibold disabled:opacity-60">{savingDirectorAccount ? 'Menyimpan...' : 'Simpan Akun Direktur'}</button>
+            </div>
+          </form>
         </section>
       )}
 
