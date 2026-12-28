@@ -14,7 +14,7 @@ Deno.serve(async(req:Request)=>{
   const {data:profile,error:profileError}=await userClient.from("profiles").select("access_role").eq("id",actor.id).maybeSingle();
   if(profileError||profile?.access_role!=="admin")return json({error:"Akses Admin Utama tidak terverifikasi."},403);
   const body=await req.json();const employeeId=typeof body.employeeId==="string"?body.employeeId:"";const email=typeof body.email==="string"?body.email.trim().toLowerCase():"";const password=typeof body.password==="string"?body.password:"";
-  if(!employeeId||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return json({error:"ID pegawai atau email tidak valid."},400);
+  if(!employeeId||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return json({error:"ID pegawai atau email tidak valid."},400);
   if(password.length<8||password.length>72)return json({error:"Password harus terdiri dari 8 sampai 72 karakter."},400);
   const admin=createClient(url,service,{auth:{persistSession:false}});
   const {data:employee,error:employeeError}=await admin.from("employees").select("id,email,full_name").eq("id",employeeId).maybeSingle();
