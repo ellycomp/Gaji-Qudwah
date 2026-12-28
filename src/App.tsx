@@ -6,6 +6,7 @@ import { AdminFormModal } from './components/AdminFormModal';
 import { AbsensiView } from './components/AbsensiView';
 import { BerandaView } from './components/BerandaView';
 import { EmployeeFormModal } from './components/EmployeeFormModal';
+import { EmployeeAccountModal } from './components/EmployeeAccountModal';
 import { DraftGajiView } from './components/DraftGajiView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HasilPerhitunganView } from './components/HasilPerhitunganView';
@@ -122,6 +123,7 @@ function GajiKuApp() {
     useState<EmployeeRecipient | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showChangePassword, setShowChangePassword] = useState(false);
+  const [employeeAccountTarget, setEmployeeAccountTarget] = useState<EmployeeRecipient | null>(null);
 
   const [employeeModal, setEmployeeModal] = useState<{
     isOpen: boolean;
@@ -527,6 +529,15 @@ function GajiKuApp() {
     );
   };
 
+  const handleSaveEmployeeAccount = async (employeeId: string, email: string, password: string) => {
+    const { data, error } = await supabase.functions.invoke('manage-employee-account', { body: { employeeId, email, password } });
+    if (error) throw new Error(error.message || 'Edge Function gagal dijalankan.');
+    if (data?.error) throw new Error(data.error);
+    if (!data?.success) throw new Error('Server tidak mengonfirmasi perubahan akun.');
+    setEmployees(current => current.map(item => item.id === employeeId ? { ...item, email } : item));
+    showToast(data.payrollEmailSynced === false ? 'Akun diperbarui; email slip lama perlu diperiksa.' : 'Email login dan password pegawai berhasil diperbarui.');
+  };
+
   const handleSaveAdmin = async (
     payload: AdminInputPayload,
     isEdit: boolean
@@ -847,6 +858,7 @@ function GajiKuApp() {
                     applyToCalculator: false,
                   })
                 }
+                onManageAccount={(employee) => setEmployeeAccountTarget(employee)}
                 onDeleteEmployee={async (id, email) => {
                   await deleteEmployeeRecipient(id, email);
                   // Hilangkan dari tampilan segera setelah penghapusan berhasil.
@@ -1003,6 +1015,8 @@ function GajiKuApp() {
         }
         onSave={handleSaveEmployee}
       />
+
+      <EmployeeAccountModal isOpen={Boolean(employeeAccountTarget)} employee={employeeAccountTarget} onClose={() => setEmployeeAccountTarget(null)} onSave={handleSaveEmployeeAccount} />
 
       {/* Add / Edit Admin Modal */}
       <AdminFormModal
