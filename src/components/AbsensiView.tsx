@@ -46,7 +46,6 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
  const lessonSchedule = classGroup === 'KB' ? KB_LESSONS : LESSONS;
  const [lesson,setLesson]=useState('1');
  const [selectedLessons,setSelectedLessons]=useState<string[]>(['1']);
- const [status,setStatus]=useState('Hadir');
  const [note,setNote]=useState('');
  const [selectedEmails,setSelectedEmails]=useState<string[]>([userEmail.toLowerCase()]);
  const [rows,setRows]=useState<AttendanceRow[]>([]);
@@ -84,7 +83,7 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
   const items: any[] = type==='jam_pelajaran'
    ? targets.flatMap(person=>effectiveDates.flatMap(attendance_date=>lessonsToSubmit.map(value=>{
       const index=Number(value)-1;
-      return {employee_email:person.email.toLowerCase(),employee_name:person.name,attendance_type:type,class_group:classGroup,lesson_number:index+1,start_time:lessonSchedule[index][0],end_time:lessonSchedule[index][1],attendance_status:status,note:note.trim(),attendance_date};
+      return {employee_email:person.email.toLowerCase(),employee_name:person.name,attendance_type:type,class_group:classGroup,lesson_number:index+1,start_time:lessonSchedule[index][0],end_time:lessonSchedule[index][1],attendance_status:'Hadir',note:note.trim(),attendance_date};
      })))
    : targets.flatMap(person=>effectiveDates.map(attendance_date=>({employee_email:person.email.toLowerCase(),employee_name:person.name,attendance_type:type,class_group:null,lesson_number:null,start_time:null,end_time:null,attendance_status:status,note:note.trim(),attendance_date})));
   const {error}=await supabase.from('attendance_records').insert(items);
@@ -138,7 +137,7 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
     <label className="text-sm flex flex-col gap-1">Kelas<select value={classGroup} onChange={e=>{setClassGroup(e.target.value);setLesson('1');setSelectedLessons(['1']);}} className="min-h-11 border rounded-xl px-3">{CLASSES.map(v=><option key={v}>{v}</option>)}</select></label>
     <div className="text-sm flex flex-col gap-2"><span className="font-medium">Jam pelajaran{isAdmin?' (dapat memilih lebih dari satu)':''}</span>{isAdmin?<div className="grid grid-cols-1 sm:grid-cols-2 gap-2">{lessonSchedule.map((v,i)=>{const value=String(i+1);const checked=selectedLessons.includes(value);return <label key={value} className={`flex items-center gap-2 rounded-xl border p-3 cursor-pointer ${checked?'border-[#005EA4] bg-[#D3E4FF]':'border-[#E2E8F0] bg-white'}`}><input type="checkbox" checked={checked} onChange={e=>setSelectedLessons(current=>e.target.checked?[...current,value]:current.filter(item=>item!==value))}/><span>Jam {i+1} · {v[0]}–{v[1]}</span></label>;})}</div>:<select value={lesson} onChange={e=>setLesson(e.target.value)} className="min-h-11 border rounded-xl px-3">{lessonSchedule.map((v,i)=><option key={i} value={i+1}>Jam {i+1} · {v[0]}–{v[1]}</option>)}</select>}</div>
    </div>}
-   <label className="text-sm flex flex-col gap-1">Kehadiran<select value={status} onChange={e=>setStatus(e.target.value)} className="min-h-11 border rounded-xl px-3"><option>Hadir</option><option>Izin</option><option>Sakit</option><option>Alpa</option></select></label>
+   <div className="rounded-xl border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800"><span className="font-semibold">Kehadiran: Hadir</span> — absensi hanya mencatat kehadiran.</div>
    <label className="text-sm flex flex-col gap-1">Catatan (opsional)<textarea value={note} onChange={e=>setNote(e.target.value)} rows={2} className="border rounded-xl p-3" placeholder="Keterangan tambahan"/></label>
    <button disabled={busy || (!isAdmin && isLockedDate(date))} onClick={()=>void submit()} className="min-h-11 rounded-xl bg-[#005EA4] text-white font-semibold flex items-center justify-center gap-2 disabled:opacity-60"><Send className="w-4 h-4"/>{busy?'Menyimpan...':'Kirim Absensi'}</button>
    {message&&<p role="status" className="text-sm text-[#005EA4]">{message}</p>}
