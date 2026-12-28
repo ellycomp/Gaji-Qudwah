@@ -52,7 +52,9 @@ Deno.serve(async (req: Request) => {
       .maybeSingle();
     if (archiveError) {
       console.error("Gagal mencari arsip rekap:", archiveError);
-      return json({ error: "Database gagal mencari arsip rekap.", detail: archiveError.message, code: archiveError.code ?? null }, 500);\n    }\n    if (!archive) return json({ error: "Arsip rekap tidak ditemukan atau bukan milik akun ini.", archiveId }, 404);
+      return json({ error: "Database gagal mencari arsip rekap.", detail: archiveError.message, code: archiveError.code ?? null }, 500);
+    }
+    if (!archive) return json({ error: "Arsip rekap tidak ditemukan atau bukan milik akun ini.", archiveId }, 404);
 
     const { data: pdfBlob, error: downloadError } = await userClient.storage
       .from("payroll-recaps")
@@ -84,9 +86,17 @@ Deno.serve(async (req: Request) => {
     };
     const encoder = new TextEncoder();
     const prefix = encoder.encode(
-      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: application/pdf\r\n\r\n`
+      `--${boundary}\r
+Content-Type: application/json; charset=UTF-8\r
+\r
+${JSON.stringify(metadata)}\r
+--${boundary}\r
+Content-Type: application/pdf\r
+\r
+`
     );
-    const suffix = encoder.encode(`\r\n--${boundary}--`);
+    const suffix = encoder.encode(`\r
+--${boundary}--`);
     const multipart = new Uint8Array(prefix.length + pdfBytes.length + suffix.length);
     multipart.set(prefix, 0);
     multipart.set(pdfBytes, prefix.length);
