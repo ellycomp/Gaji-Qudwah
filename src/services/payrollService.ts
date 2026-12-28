@@ -985,6 +985,33 @@ export async function savePayrollRecapArchive(input: {
   }
 }
 
+export async function retryPayrollRecapDriveUpload(archiveId: string): Promise<string> {
+  const { data: userResult, error: userError } = await supabase.auth.getUser();
+  const user = userResult.user;
+  if (userError || !user || normalizeEmail(user.email) !== 'ellysumantri86@gmail.com') {
+    throw new Error('Hanya Admin Utama yang dapat mengunggah arsip ke Google Drive.');
+  }
+  const { data, error } = await supabase.functions.invoke('upload-payroll-recap-to-drive', {
+    body: { archiveId },
+  });
+  if (error) {
+    let detail = error.message;
+    try {
+      const response = (error as any).context;
+      if (response && typeof response.json === 'function') {
+        const body = await response.json();
+        detail = body?.error || body?.message || detail;
+        if (body?.detail) detail += ` — ${body.detail}`;
+      }
+    } catch { /* gunakan pesan fungsi jika body tidak dapat dibaca */ }
+    throw new Error(`Gagal mengunggah ke Google Drive: ${detail}`);
+  }
+  if (!data?.success || !data?.driveLink) {
+    throw new Error(data?.error || 'Google Drive belum mengembalikan tautan file.');
+  }
+  return data.driveLink as string;
+}
+
 export async function loadPayrollRecapArchives(): Promise<PayrollRecapArchive[]> {
   const { data, error } = await supabase.from('payroll_recap_archives')
     .select('id, period_month, file_name, file_path, employee_count, total_pay, verification_code, drive_link, signatory_name, signatory_niy, signed_at, created_at')
