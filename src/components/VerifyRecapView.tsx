@@ -48,8 +48,6 @@ export const VerifyRecapView: React.FC<{ verificationCode: string; onExitVerify:
           <div><p className="text-xs text-[#64748B]">Tanggal pengesahan</p><p className="font-semibold">{record.signedAt || new Date(record.createdAt).toLocaleDateString('id-ID')}</p></div>
         </div>
         <div className="rounded-xl bg-[#F5F7FA] p-3"><p className="text-xs text-[#64748B]">Penanda tangan</p><p className="font-bold mt-1">{record.signatoryName || 'Bendahara Yayasan'}</p><p className="text-xs text-[#64748B]">NIY. {record.signatoryNiy || '-'}</p></div>
-        {record.driveLink ? <a href={record.driveLink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 min-h-12 rounded-xl bg-[#005EA4] text-white px-4 text-sm font-semibold"><ExternalLink className="w-4 h-4"/> Buka PDF Rekap di Google Drive</a>
-        : <p className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">Tautan Google Drive belum ditambahkan pada arsip ini. Verifikasi kode tetap tersedia, tetapi dokumen Google Drive belum dapat dibuka.</p>}
         <p className="text-[11px] text-[#64748B]">Kode ini memverifikasi data arsip rekap yang tersimpan di sistem GajiKu Sekolah.</p>
       </section></>}
     </div>
