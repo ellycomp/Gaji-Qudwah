@@ -34,7 +34,7 @@ Deno.serve(async (req: Request) => {
     const body = await req.json();
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
     const password = typeof body.password === "string" ? body.password : "";
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return json({ error: "Alamat email tidak valid.", stage }, 400);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Alamat email tidak valid.", stage }, 400);
     if (password && (password.length < 8 || password.length > 72)) return json({ error: "Password harus 8 sampai 72 karakter.", stage }, 400);
     stage = "update_director_auth";
     const admin = createClient(url, service, { auth: { persistSession: false } });
