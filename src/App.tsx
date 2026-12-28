@@ -765,7 +765,7 @@ function GajiKuApp() {
                   {settings.schoolName}
                 </p>
                 <p className="text-sm sm:text-base font-semibold text-[#0B1C30] truncate">
-                  Selamat Datang, {settings.treasurerName}
+                  Selamat Datang, {user.email?.toLowerCase() === 'ellysumantri86@gmail.com' ? 'Elly Sumantri, S.Pd. (Direktur)' : (user.user_metadata?.full_name ?? user.user_metadata?.name ?? settings.treasurerName)}
                 </p>
               </div>
             </div>
