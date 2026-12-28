@@ -553,6 +553,21 @@ function GajiKuApp() {
     );
   };
 
+  const handleSaveDirectorAccount = async (email: string, password: string) => {
+    const { data, error } = await supabase.functions.invoke('manage-director-account', {
+      body: { email, password: password || undefined },
+    });
+    if (error) throw new Error(error.message || 'Edge Function pengelolaan akun Direktur gagal dijalankan.');
+    if (data?.error) throw new Error(data.error);
+    if (!data?.success) throw new Error('Server tidak mengonfirmasi perubahan akun Direktur.');
+    if (data.requiresReLogin) {
+      setAuthError('Email Direktur berhasil diubah. Silakan masuk kembali menggunakan email baru.');
+      await supabase.auth.signOut();
+      return;
+    }
+    showToast(password ? 'Email dan password Direktur berhasil diperbarui.' : 'Email Direktur berhasil diperbarui.');
+  };
+
   const handleSaveEmployeeAccount = async (employeeId: string, email: string, password: string) => {
     const { data, error } = await supabase.functions.invoke('manage-employee-account', { body: { employeeId, email, password } });
     if (error) throw new Error(error.message || 'Edge Function gagal dijalankan.');
@@ -941,6 +956,8 @@ function GajiKuApp() {
                 settings={settings}
                 admins={admins}
                 userEmail={user.email}
+                isDirector={(user.email || '').toLowerCase() === 'ellysumantri86@gmail.com' || user.app_metadata?.is_director === true}
+                onSaveDirectorAccount={handleSaveDirectorAccount}
                 attendanceDateLocks={attendanceDateLocks}
                 onSaveAttendanceDateLock={async (input) => {
                   await saveAttendanceDateLock(input);
