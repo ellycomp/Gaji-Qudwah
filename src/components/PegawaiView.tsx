@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   Calculator,
   Edit3,
+  KeyRound,
   GraduationCap,
   Mail,
   Search,
@@ -23,6 +24,7 @@ interface PegawaiViewProps {
   onAddEmployee: (role: EmployeeRole) => void;
   onEditEmployee: (employee: EmployeeRecipient) => void;
   onDeleteEmployee: (employeeId: string, email?: string) => Promise<void>;
+  onManageAccount: (employee: EmployeeRecipient) => void;
   onCalculateForEmployee: (employee: EmployeeRecipient) => void;
   onImportFromHistory: () => Promise<void>;
 }
@@ -33,6 +35,7 @@ export const PegawaiView: React.FC<PegawaiViewProps> = ({
   onAddEmployee,
   onEditEmployee,
   onDeleteEmployee,
+  onManageAccount,
   onCalculateForEmployee,
   onImportFromHistory,
 }) => {
@@ -282,6 +285,7 @@ export const PegawaiView: React.FC<PegawaiViewProps> = ({
                     </button>
 
                     <div className="flex items-center gap-1.5">
+                      <button type="button" onClick={() => onManageAccount(emp)} aria-label="Atur akun login pegawai" className="inline-flex items-center gap-1 min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold text-[#005EA4] hover:bg-[#EAF1FF] cursor-pointer whitespace-nowrap"><KeyRound className="w-3.5 h-3.5 shrink-0" /><span>Akun Login</span></button>
                       <button
                         type="button"
                         onClick={() => onEditEmployee(emp)}
