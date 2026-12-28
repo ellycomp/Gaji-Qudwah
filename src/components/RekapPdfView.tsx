@@ -8,7 +8,8 @@ export const RekapPdfView: React.FC<{ onNotify: (message: string) => void }> = (
   const [items, setItems] = useState<PayrollRecapArchive[]>([]);
   const [loading, setLoading] = useState(true);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);\n  const [uploadingId, setUploadingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [uploadingId, setUploadingId] = useState<string | null>(null);
 
   const refresh = async () => {
     setLoading(true);
@@ -51,7 +52,9 @@ export const RekapPdfView: React.FC<{ onNotify: (message: string) => void }> = (
 
   const removeArchive = async (item: PayrollRecapArchive) => {
     const confirmed = window.confirm(
-      `Hapus arsip rekap gaji ${formatPeriodMonthLong(item.periodMonth)}?\\n\\nPDF di aplikasi, file cadangan Supabase, dan salinan Google Drive (jika ada) akan dihapus. Tindakan ini tidak dapat dibatalkan.`
+      `Hapus arsip rekap gaji ${formatPeriodMonthLong(item.periodMonth)}?\
+\
+PDF di aplikasi, file cadangan Supabase, dan salinan Google Drive (jika ada) akan dihapus. Tindakan ini tidak dapat dibatalkan.`
     );
     if (!confirmed) return;
     setDeletingId(item.id);
