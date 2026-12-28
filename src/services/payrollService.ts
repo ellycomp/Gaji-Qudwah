@@ -975,41 +975,7 @@ export async function savePayrollRecapArchive(input: {
     throw new Error(`PDF terunggah tetapi metadata arsip gagal disimpan: ${insertError?.message ?? 'ID arsip tidak ditemukan'}`);
   }
 
-  // Setelah arsip aman di Supabase, unggah otomatis salinannya ke folder Google Drive.
-  const { data: driveResult, error: driveError } = await supabase.functions.invoke('upload-payroll-recap-to-drive', {
-    body: { archiveId: archive.id },
-  });
-  if (driveError || !driveResult?.success || !driveResult?.driveLink) {
-    const reason = driveResult?.error || driveError?.message || 'Respons upload Google Drive tidak valid.';
-    throw new Error(`Arsip PDF sudah tersimpan di Supabase, tetapi unggah otomatis ke Google Drive gagal: ${reason}`);
-  }
-}
 
-export async function retryPayrollRecapDriveUpload(archiveId: string): Promise<string> {
-  const { data: userResult, error: userError } = await supabase.auth.getUser();
-  const user = userResult.user;
-  if (userError || !user || normalizeEmail(user.email) !== 'ellysumantri86@gmail.com') {
-    throw new Error('Hanya Admin Utama yang dapat mengunggah arsip ke Google Drive.');
-  }
-  const { data, error } = await supabase.functions.invoke('upload-payroll-recap-to-drive', {
-    body: { archiveId },
-  });
-  if (error) {
-    let detail = error.message;
-    try {
-      const response = (error as any).context;
-      if (response && typeof response.json === 'function') {
-        const body = await response.json();
-        detail = body?.error || body?.message || detail;
-        if (body?.detail) detail += ` — ${body.detail}`;
-      }
-    } catch { /* gunakan pesan fungsi jika body tidak dapat dibaca */ }
-    throw new Error(`Gagal mengunggah ke Google Drive: ${detail}`);
-  }
-  if (!data?.success || !data?.driveLink) {
-    throw new Error(data?.error || 'Google Drive belum mengembalikan tautan file.');
-  }
-  return data.driveLink as string;
 }
 
 export async function loadPayrollRecapArchives(): Promise<PayrollRecapArchive[]> {
@@ -1085,32 +1051,13 @@ export async function deletePayrollRecapArchive(archive: PayrollRecapArchive): P
     throw new Error('Hanya Admin Utama yang dapat menghapus arsip rekap PDF.');
   }
 
-  // Jika belum memiliki salinan Google Drive, hapus langsung melalui Supabase
-  // sehingga tidak bergantung pada Edge Function Google Drive.
-  if (!archive.driveLink) {
-    const { error: storageError } = await supabase.storage.from('payroll-recaps').remove([archive.filePath]);
-    if (storageError) {
-      throw new Error('Gagal menghapus file PDF dari Supabase Storage: ' + storageError.message);
-    }
-    const { error: rowError } = await supabase.from('payroll_recap_archives').delete().eq('id', archive.id);
-    if (rowError) {
-      throw new Error('File PDF di Storage sudah dihapus, tetapi data arsip gagal dihapus: ' + rowError.message);
-    }
-    return;
-  }
-
-  // Jika ada salinan Google Drive, gunakan Edge Function agar file di Drive
-  // juga dihapus sebelum menghapus salinan Supabase.
-  const { data: deleteResult, error: deleteError } = await supabase.functions.invoke('delete-payroll-recap-archive', {
-    body: { archiveId: archive.id },
-  });
-  if (deleteError || !deleteResult?.success) {
-    const detail = deleteResult?.error || deleteError?.message || 'Tidak ada detail dari Edge Function.';
-    throw new Error('Gagal menghapus salinan Google Drive. Pastikan Edge Function delete-payroll-recap-archive sudah di-deploy. Detail: ' + detail);
-  }
-
   const { error: storageError } = await supabase.storage.from('payroll-recaps').remove([archive.filePath]);
   if (storageError) {
-    throw new Error('Data arsip dan salinan Google Drive telah dihapus, tetapi file cadangan di Supabase Storage gagal dihapus: ' + storageError.message);
+    throw new Error('Gagal menghapus file PDF dari Supabase Storage: ' + storageError.message);
+  }
+
+  const { error: rowError } = await supabase.from('payroll_recap_archives').delete().eq('id', archive.id);
+  if (rowError) {
+    throw new Error('File PDF di Storage sudah dihapus, tetapi data arsip gagal dihapus: ' + rowError.message);
   }
 }
