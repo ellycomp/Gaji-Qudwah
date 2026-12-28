@@ -310,9 +310,33 @@ function GajiKuApp() {
 
   const handleSignIn = async () => {
     setAuthError(null);
+
+    // Google OAuth sering tidak didukung dengan baik oleh Android WebView
+    // yang membungkus aplikasi (misalnya saat GajiKu dibuka dari Siskom Qudwah).
+    // Jangan mulai OAuth di dalam WebView agar aplikasi induk tidak tertutup.
+    const userAgent = window.navigator.userAgent;
+    const isAndroidWebView =
+      /Android/i.test(userAgent) &&
+      (/;\s*wv\)/i.test(userAgent) || /Version\/\d+(?:\.\d+)*.*Chrome\//i.test(userAgent));
+
+    if (isAndroidWebView) {
+      setAuthError(
+        'Login Google tidak dapat dijalankan dengan aman dari tampilan aplikasi ini. ' +
+        'Silakan buka halaman Penggajian melalui browser Huawei/Chrome: ' +
+        window.location.origin +
+        ' lalu masuk dengan Google. Login email dan password tetap dapat digunakan di sini.'
+      );
+      return;
+    }
+
     setIsSigningIn(true);
     try {
-      const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: new URL(import.meta.env.BASE_URL, window.location.origin).toString() } });
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: new URL(import.meta.env.BASE_URL, window.location.origin).toString(),
+        },
+      });
       if (error) throw error;
     } catch (err) {
       setAuthError(
