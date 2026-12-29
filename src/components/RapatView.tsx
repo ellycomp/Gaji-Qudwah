@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Clock3, Play, Square, Trash2, Users, ClipboardPlus, Send, CheckCircle2, XCircle } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { formatRupiah } from '../types/payroll';
+import type { AttendanceDateLock } from '../services/payrollService';
 
 type Employee = { id: string; full_name: string; email: string | null; role: string; position: string | null };
 type Participant = { employee_email: string; employee_name: string };
@@ -31,7 +32,9 @@ const billing = (minutes: number) => Math.round(minutes * RATE_PER_HOUR / 60);
 const elapsedMinutes = (start: string, end?: string | null) => Math.max(0, Math.ceil((new Date(end || Date.now()).getTime() - new Date(start).getTime()) / 60000));
 
 interface Props { userEmail: string; canManage: boolean; isAdmin: boolean; }
-export const RapatView: React.FC<Props> = ({ userEmail, canManage, isAdmin }) => {
+export const RapatView: React.FC<Props> = ({ userEmail, canManage, isAdmin, dateLocks=[] }) => {
+  const isMeetingDateLocked = (value:string) => dateLocks.some(lock => lock.lockType==='meeting' && lock.isActive && value>=lock.startDate && value<=lock.endDate);
+  const meetingLockDescription = (value:string) => dateLocks.find(lock => lock.lockType==='meeting' && lock.isActive && value>=lock.startDate && value<=lock.endDate)?.description;
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [requests, setRequests] = useState<BackfillRequest[]>([]);
@@ -71,6 +74,7 @@ export const RapatView: React.FC<Props> = ({ userEmail, canManage, isAdmin }) =>
 
   const startMeeting = async () => {
     if (!canManage || selected.length === 0 || activeMeeting) return;
+    if (isMeetingDateLocked(todayWib())) { setMessage('Absensi rapat dikunci: '+(meetingLockDescription(todayWib()) || 'Tanggal tidak dapat digunakan')+'.'); return; }
     setBusy(true); setMessage('');
     const participants = employees.filter(e => e.email && selected.includes(e.email.toLowerCase()));
     const { data, error } = await supabase.from('meeting_sessions')
@@ -100,6 +104,7 @@ export const RapatView: React.FC<Props> = ({ userEmail, canManage, isAdmin }) =>
       setMessage('Lengkapi agenda, tanggal, durasi (lebih dari 0 sampai 24 jam), peserta, dan alasan pengajuan.');
       return;
     }
+    if (isMeetingDateLocked(meetingDate)) { setMessage('Pengajuan absensi rapat dikunci: '+(meetingLockDescription(meetingDate) || 'Tanggal tidak dapat digunakan')+'.'); return; }
     if (meetingDate > todayWib()) {
       setMessage('Tanggal rapat susulan tidak boleh di masa mendatang.');
       return;
@@ -193,6 +198,8 @@ export const RapatView: React.FC<Props> = ({ userEmail, canManage, isAdmin }) =>
 
   return <div className="screen-enter flex flex-col gap-5">
     <div><h2 className="text-xl font-bold text-[#0B1C30]">Absensi Rapat</h2><p className="text-sm text-[#64748B]">Pilih peserta yang hadir, mulai rapat, lalu akhiri saat rapat selesai. Rapat yang terlewat dapat diajukan sebagai rapat susulan.</p></div>
+    {dateLocks.some(lock=>lock.lockType==='meeting' && lock.isActive) && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><strong>Tanggal rapat dikunci:</strong> {dateLocks.filter(lock=>lock.lockType==='meeting' && lock.isActive).map(lock=>`${lock.startDate}–${lock.endDate}: ${lock.description}`).join(' · ')}.</div>}
+    {isMeetingDateLocked(todayWib()) && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">Absensi rapat hari ini dikunci: {meetingLockDescription(todayWib())}.</div>}
     {message && <div role="status" className="p-3 rounded-xl bg-[#EAF1FF] text-[#17436B] text-sm">{message}</div>}
     {canManage && <section className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E2E8F0] shadow-sm flex flex-col gap-4">
       <h3 className="font-semibold flex items-center gap-2"><Users className="w-5 h-5 text-[#005EA4]"/> Daftar Peserta Rapat Langsung</h3>
