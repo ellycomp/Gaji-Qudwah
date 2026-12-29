@@ -26,10 +26,10 @@ jobs:
             echo "GitHub Secret SUPABASE_ACCESS_TOKEN belum diatur."
             exit 1
           fi
-          supabase functions deploy manage-director-account --project-ref vuisnxtrrhbzptuzdodc
+          supabase functions deploy manage-director-account --project-ref vuisnxtrrhbzptuzdodc --yes
 
       - name: Deploy employee account function
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
-          supabase functions deploy manage-employee-account --project-ref vuisnxtrrhbzptuzdodc
+          supabase functions deploy manage-employee-account --project-ref vuisnxtrrhbzptuzdodc --yes
