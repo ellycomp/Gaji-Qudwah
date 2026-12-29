@@ -854,8 +854,11 @@ export async function savePersonalPayrollSettings(
 }
 
 
+export type AttendanceDateLockType = 'attendance' | 'meeting';
+
 export interface AttendanceDateLock {
   id: string;
+  lockType: AttendanceDateLockType;
   startDate: string;
   endDate: string;
   description: string;
@@ -865,11 +868,12 @@ export interface AttendanceDateLock {
 export async function loadAttendanceDateLocks(): Promise<AttendanceDateLock[]> {
   const { data, error } = await supabase
     .from('attendance_date_locks')
-    .select('id, start_date, end_date, description, is_active')
+    .select('id, lock_type, start_date, end_date, description, is_active')
     .order('start_date', { ascending: false });
   if (error) throw new Error(`Gagal memuat pengaturan kunci tanggal: ${error.message}`);
   return (data ?? []).map((row: any) => ({
     id: row.id,
+    lockType: row.lock_type === 'meeting' ? 'meeting' : 'attendance',
     startDate: row.start_date,
     endDate: row.end_date,
     description: row.description,
@@ -879,6 +883,7 @@ export async function loadAttendanceDateLocks(): Promise<AttendanceDateLock[]> {
 
 export async function saveAttendanceDateLock(input: {
   id?: string;
+  lockType: AttendanceDateLockType;
   startDate: string;
   endDate: string;
   description: string;
@@ -889,6 +894,7 @@ export async function saveAttendanceDateLock(input: {
   }
   if (!input.description.trim()) throw new Error('Keterangan wajib diisi.');
   const values = {
+    lock_type: input.lockType,
     start_date: input.startDate,
     end_date: input.endDate,
     description: input.description.trim(),
