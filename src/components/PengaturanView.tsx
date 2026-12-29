@@ -22,7 +22,7 @@ import {
 } from '../types/payroll';
 import { normalizeEmail } from '../services/payrollService';
 import { SignatureUploader } from './SignatureUploader';
-import type { AttendanceDateLock } from '../services/payrollService';
+import type { AttendanceDateLock, AttendanceDateLockType } from '../services/payrollService';
 
 interface PengaturanViewProps {
   settings: SchoolSettings;
@@ -45,7 +45,7 @@ interface PengaturanViewProps {
   onSignOut: () => Promise<void>;
   onNotify: (message: string) => void;
   attendanceDateLocks?: AttendanceDateLock[];
-  onSaveAttendanceDateLock?: (input: { id?: string; startDate: string; endDate: string; description: string; isActive: boolean }) => Promise<void>;
+  onSaveAttendanceDateLock?: (input: { id?: string; lockType: AttendanceDateLockType; startDate: string; endDate: string; description: string; isActive: boolean }) => Promise<void>;
   onDeleteAttendanceDateLock?: (id: string) => Promise<void>;
 }
 
@@ -91,6 +91,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
     null
   );
   const [busyAdminEmail, setBusyAdminEmail] = useState<string | null>(null);
+  const [lockType, setLockType] = useState<AttendanceDateLockType>('attendance');
   const [lockStartDate, setLockStartDate] = useState('');
   const [lockEndDate, setLockEndDate] = useState('');
   const [lockDescription, setLockDescription] = useState('');
@@ -204,15 +205,19 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
       {canManageDateLocks && (
         <section className="bg-white rounded-2xl p-5 shadow-[0_2px_12px_rgba(11,28,48,0.06)] flex flex-col gap-4">
           <div>
-            <h3 className="text-base font-semibold text-[#0B1C30]">Pengaturan Kunci Tanggal Absensi</h3>
-            <p className="text-xs text-[#64748B] mt-1">Tentukan rentang tanggal yang tidak boleh digunakan untuk mengirim absensi, beserta keterangannya. Pengaturan ini berlaku untuk guru, karyawan, dan admin.</p>
+            <h3 className="text-base font-semibold text-[#0B1C30]">Pengaturan Kunci Tanggal</h3>
+            <p className="text-xs text-[#64748B] mt-1">Atur kunci secara terpisah agar penguncian absensi kehadiran/mengajar tidak memengaruhi absensi rapat.</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3">
+              <button type="button" onClick={()=>{setLockType('attendance');setEditingLockId(null);setLockStartDate('');setLockEndDate('');setLockDescription('');setLockIsActive(true);}} className={`rounded-xl border px-3 py-3 text-sm font-semibold ${lockType==='attendance'?'bg-[#D3E4FF] border-[#005EA4] text-[#005EA4]':'bg-white border-[#CBD5E1]'}`}>1. Kunci tanggal absensi kehadiran dan mengajar</button>
+              <button type="button" onClick={()=>{setLockType('meeting');setEditingLockId(null);setLockStartDate('');setLockEndDate('');setLockDescription('');setLockIsActive(true);}} className={`rounded-xl border px-3 py-3 text-sm font-semibold ${lockType==='meeting'?'bg-[#D3E4FF] border-[#005EA4] text-[#005EA4]':'bg-white border-[#CBD5E1]'}`}>2. Kunci tanggal absensi rapat</button>
+            </div>
           </div>
           <form className="grid grid-cols-1 sm:grid-cols-2 gap-3" onSubmit={async (e) => {
             e.preventDefault();
             if (!onSaveAttendanceDateLock) return;
             setSavingDateLock(true);
             try {
-              await onSaveAttendanceDateLock({ id: editingLockId ?? undefined, startDate: lockStartDate, endDate: lockEndDate, description: lockDescription, isActive: lockIsActive });
+              await onSaveAttendanceDateLock({ id: editingLockId ?? undefined, lockType, startDate: lockStartDate, endDate: lockEndDate, description: lockDescription, isActive: lockIsActive });
               setLockStartDate(''); setLockEndDate(''); setLockDescription(''); setLockIsActive(true); setEditingLockId(null);
               onNotify('Pengaturan kunci tanggal berhasil disimpan.');
             } catch (err) { onNotify(err instanceof Error ? err.message : 'Gagal menyimpan kunci tanggal.'); }
@@ -228,11 +233,11 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
             </div>
           </form>
           <div className="border-t pt-3 flex flex-col gap-2">
-            <h4 className="text-sm font-semibold text-[#0B1C30]">Daftar Tanggal yang Dikunci</h4>
-            {attendanceDateLocks.length===0 ? <p className="text-xs text-[#64748B]">Belum ada tanggal yang dikunci.</p> : attendanceDateLocks.map(lock=><div key={lock.id} className="rounded-xl border border-[#E2E8F0] p-3 flex flex-col sm:flex-row sm:items-center gap-2">
+            <h4 className="text-sm font-semibold text-[#0B1C30]">Daftar {lockType==='attendance'?'Kunci Absensi Kehadiran dan Mengajar':'Kunci Absensi Rapat'}</h4>
+            {attendanceDateLocks.filter(lock=>lock.lockType===lockType).length===0 ? <p className="text-xs text-[#64748B]">Belum ada tanggal yang dikunci untuk kategori ini.</p> : attendanceDateLocks.filter(lock=>lock.lockType===lockType).map(lock=><div key={lock.id} className="rounded-xl border border-[#E2E8F0] p-3 flex flex-col sm:flex-row sm:items-center gap-2">
               <div className="flex-1 min-w-0"><p className="text-sm font-semibold text-[#0B1C30]">{lock.description}</p><p className="text-xs text-[#64748B]">{lock.startDate} s.d. {lock.endDate} · {lock.isActive?'Aktif':'Nonaktif'}</p></div>
               <div className="flex gap-2">
-                <button type="button" onClick={()=>{setEditingLockId(lock.id);setLockStartDate(lock.startDate);setLockEndDate(lock.endDate);setLockDescription(lock.description);setLockIsActive(lock.isActive);}} className="rounded-lg border px-3 py-2 text-xs font-semibold">Edit</button>
+                <button type="button" onClick={()=>{setEditingLockId(lock.id);setLockType(lock.lockType);setLockStartDate(lock.startDate);setLockEndDate(lock.endDate);setLockDescription(lock.description);setLockIsActive(lock.isActive);}} className="rounded-lg border px-3 py-2 text-xs font-semibold">Edit</button>
                 <button type="button" onClick={async()=>{if(!window.confirm('Hapus pengaturan kunci tanggal ini?'))return;try{await onDeleteAttendanceDateLock?.(lock.id);onNotify('Kunci tanggal berhasil dihapus.');}catch(err){onNotify(err instanceof Error?err.message:'Gagal menghapus kunci tanggal.');}}} className="rounded-lg border border-red-200 text-red-600 px-3 py-2 text-xs font-semibold">Hapus</button>
               </div>
             </div>)}
