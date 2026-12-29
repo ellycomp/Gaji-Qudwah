@@ -31,7 +31,7 @@ const formatDate = (value: string) => new Date(value + 'T12:00:00').toLocaleDate
 const billing = (minutes: number) => Math.round(minutes * RATE_PER_HOUR / 60);
 const elapsedMinutes = (start: string, end?: string | null) => Math.max(0, Math.ceil((new Date(end || Date.now()).getTime() - new Date(start).getTime()) / 60000));
 
-interface Props { userEmail: string; canManage: boolean; isAdmin: boolean; }
+interface Props { userEmail: string; canManage: boolean; isAdmin: boolean; dateLocks?: AttendanceDateLock[]; }
 export const RapatView: React.FC<Props> = ({ userEmail, canManage, isAdmin, dateLocks=[] }) => {
   const isMeetingDateLocked = (value:string) => dateLocks.some(lock => lock.lockType==='meeting' && lock.isActive && value>=lock.startDate && value<=lock.endDate);
   const meetingLockDescription = (value:string) => dateLocks.find(lock => lock.lockType==='meeting' && lock.isActive && value>=lock.startDate && value<=lock.endDate)?.description;
