@@ -24,8 +24,8 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
  const today = new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'});
  const [date,setDate]=useState(today);
  const [dateEnd,setDateEnd]=useState(today);
- const isLockedDate = (value:string) => dateLocks.some(lock => lock.isActive && value >= lock.startDate && value <= lock.endDate);
- const lockDescriptionForDate = (value:string) => dateLocks.find(lock => lock.isActive && value >= lock.startDate && value <= lock.endDate)?.description;
+ const isLockedDate = (value:string) => dateLocks.some(lock => lock.lockType === 'attendance' && lock.isActive && value >= lock.startDate && value <= lock.endDate);
+ const lockDescriptionForDate = (value:string) => dateLocks.find(lock => lock.lockType === 'attendance' && lock.isActive && value >= lock.startDate && value <= lock.endDate)?.description;
 
  const effectiveDates=useMemo(()=>{
   if(!isAdmin) return [date];
@@ -36,7 +36,7 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
   while(cursor<=end && result.length<93){
    const day=cursor.getUTCDay();
    const dateValue=cursor.toISOString().slice(0,10);
-   if(day>=1&&day<=5&&!dateLocks.some(lock => lock.isActive && dateValue >= lock.startDate && dateValue <= lock.endDate)) result.push(dateValue);
+   if(day>=1&&day<=5&&!dateLocks.some(lock => lock.lockType === 'attendance' && lock.isActive && dateValue >= lock.startDate && dateValue <= lock.endDate)) result.push(dateValue);
    cursor.setUTCDate(cursor.getUTCDate()+1);
   }
   return result;
@@ -120,14 +120,14 @@ export const AbsensiView: React.FC<Props> = ({userEmail,userName,isAdmin,isVerif
    <button type="button" onClick={()=>setAttendancePage('absensi')} className={`rounded-xl px-4 py-3 text-sm font-semibold border ${attendancePage==='absensi'?'bg-[#D3E4FF] border-[#005EA4]':'bg-white'}`}>Absensi Guru/Karyawan</button>
    <button type="button" onClick={()=>setAttendancePage('rapat')} className={`rounded-xl px-4 py-3 text-sm font-semibold border ${attendancePage==='rapat'?'bg-[#D3E4FF] border-[#005EA4]':'bg-white'}`}>Absensi Rapat</button>
   </div>}
-  {isVerifier && attendancePage==='rapat' ? <RapatView userEmail={userEmail} canManage={isAdmin || isVerifier} isAdmin={isAdmin}/> : <>
+  {isVerifier && attendancePage==='rapat' ? <RapatView userEmail={userEmail} canManage={isAdmin || isVerifier} isAdmin={isAdmin} dateLocks={dateLocks}/> : <>
   <div><h2 className="text-xl font-bold text-[#0B1C30]">Absensi Guru & Karyawan</h2><p className="text-sm text-[#64748B]">Hari kerja efektif Senin–Jumat · WIB</p></div>
   <section className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E2E8F0] shadow-sm flex flex-col gap-4">
    <h3 className="font-semibold flex items-center gap-2"><CalendarDays className="w-5 h-5 text-[#005EA4]"/> Isi Absensi</h3>
    {isAdmin && people.length>0 && <div className="flex flex-col gap-2"><div className="flex items-center justify-between gap-2"><span className="text-sm font-medium">Nama pegawai (dapat memilih lebih dari satu)</span><span className="text-xs text-[#64748B]">{selectedPeople.length} dipilih</span></div><div className="flex gap-2"><button type="button" onClick={()=>setSelectedEmails(people.map(p=>p.email.toLowerCase()))} className="rounded-lg border px-3 py-2 text-xs font-semibold">Pilih Semua</button><button type="button" onClick={()=>setSelectedEmails([])} className="rounded-lg border px-3 py-2 text-xs font-semibold">Hapus Pilihan</button></div><div className="max-h-56 overflow-y-auto rounded-xl border p-2 grid grid-cols-1 sm:grid-cols-2 gap-2">{people.map(p=>{const email=p.email.toLowerCase();const checked=selectedEmails.includes(email);return <label key={email} className={`flex items-center gap-2 rounded-lg border p-3 cursor-pointer ${checked?'border-[#005EA4] bg-[#D3E4FF]':'border-[#E2E8F0] bg-white'}`}><input type="checkbox" checked={checked} onChange={e=>setSelectedEmails(current=>e.target.checked?[...current,email]:current.filter(value=>value!==email))}/><span className="text-sm">{p.name}</span></label>;})}</div></div>}
    {isAdmin ? <div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><label className="text-sm flex flex-col gap-1">Tanggal mulai<input type="date" value={date} onChange={e=>setDate(e.target.value)} className="min-h-11 border rounded-xl px-3"/></label><label className="text-sm flex flex-col gap-1">Tanggal akhir<input type="date" min={date} value={dateEnd} onChange={e=>setDateEnd(e.target.value)} className="min-h-11 border rounded-xl px-3"/></label><p className="sm:col-span-2 rounded-xl bg-blue-50 p-3 text-xs text-blue-800">Admin dapat mengisi beberapa hari sekaligus. Sistem otomatis hanya memilih Senin–Jumat dan melewati Sabtu–Minggu. {effectiveDates.length} hari efektif terpilih{effectiveDates.length>0?`: ${effectiveDates[0]} s.d. ${effectiveDates[effectiveDates.length-1]}`:'.'}</p></div> : <label className="text-sm flex flex-col gap-1">Tanggal<input type="date" value={date} onChange={e=>setDate(e.target.value)} className="min-h-11 border rounded-xl px-3"/></label>}
 
-   {dateLocks.filter(lock=>lock.isActive).length>0 && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><strong>Tanggal dikunci:</strong> {dateLocks.filter(lock=>lock.isActive).map(lock=>`${lock.startDate}–${lock.endDate}: ${lock.description}`).join(' · ')}. Tanggal tersebut tidak dapat digunakan untuk absensi.</div>}
+   {dateLocks.filter(lock=>lock.lockType==='attendance' && lock.isActive).length>0 && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><strong>Tanggal dikunci:</strong> {dateLocks.filter(lock=>lock.isActive).map(lock=>`${lock.startDate}–${lock.endDate}: ${lock.description}`).join(' · ')}. Tanggal tersebut tidak dapat digunakan untuk absensi.</div>}
    {isLockedDate(date) && !isAdmin && <p className="text-xs text-red-700 font-semibold">Tanggal yang dipilih dikunci: {lockDescriptionForDate(date)}.</p>}
    <div className="grid grid-cols-2 gap-2">
     <button type="button" onClick={()=>setType('jam_pelajaran')} className={`rounded-xl p-3 border text-sm font-semibold ${type==='jam_pelajaran'?'bg-[#D3E4FF] border-[#005EA4]':'bg-white'}`}>Per Jam Pelajaran</button>
